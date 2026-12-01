@@ -44,3 +44,4 @@ target/
 # Generated compiler graph / snapshot files used in example walkthroughs
 examples/**/graph.native.json
 examples/**/api.snapshot.json
+uedt_*.mp4
