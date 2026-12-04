@@ -4,7 +4,20 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [0.3.2] — 2026-12-04
+
+### Fixed
+
+- MoonImpact includes MoonBit tests that follow another top-level declaration on
+  the same line, as well as documentation test fences with longer delimiters,
+  tabs and case-insensitive tags.
+- Braces in same-line raw strings no longer hide subsequent tests. Safe whitespace
+  fixes preserve the contents of those strings.
+- A [compiler-backed regression](<tests/impact_moonbit_smoke.py>) verifies that an
+  upstream behavior change yields the same three failures in selective and full
+  execution, and that the selective gate exits with status `1`.
+
+## Earlier development notes
 
 ### MoonBit module planning
 

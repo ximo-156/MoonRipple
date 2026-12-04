@@ -183,9 +183,9 @@ the compatibility presets. This is a reference/porting relationship, not an
 independently proven absence of copied code. This repository declares
 Apache-2.0 in [LICENSE](<LICENSE>); see [third-party attribution](<THIRD_PARTY_NOTICES.md>).
 
-The local manifest now targets **0.3.1**, published as
-`ximo-156/moonlint@0.3.1`, following changes to public result fields and
-structural-check variants. The verification records describe specific local
+The Mooncakes module is [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/moonlint).
+Version **0.3.2** fixes MoonImpact's MoonBit test discovery without changing
+the library's public interface. The verification records describe specific local
 runs. The MoonBit module-planning work was committed in `1a5d8ce` (2026-11-12);
 see the [verification records](#verification-records) for the scope of each run.
 
