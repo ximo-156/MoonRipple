@@ -37,8 +37,12 @@ A MoonBit module is a tree of packages, each declared by a `moon.pkg`
   workspace modules never borrow the root module's name;
 - module `source` directories (text and JSON descriptors) re-anchor import
   names to filesystem package paths, including nested modules;
-- inventory includes ordinary-source test blocks and executable `mbt` / `moonbit`
-  `test` and `check` documentation fences as well as dedicated test files;
+- inventory includes top-level test blocks in ordinary source, even after a
+  same-line declaration separated by `;`, as well as dedicated test files;
+- `mbt` / `moonbit` fences marked `test` or `check` in `///` comments and
+  `.mbt.md` are conservative inventory hints. Fence markers can be longer than
+  three characters; tags are case-insensitive and allow whitespace separators
+  including tabs. `moon test` decides which examples actually execute;
 - every `import` block in a manifest counts — plain, `for "test"` and
   `#cfg(...)`-conditional alike — because a test-only dependency still decides
   whether that package's tests can observe a change;

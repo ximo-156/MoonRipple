@@ -61,6 +61,10 @@ jobs:
           python3 tests/impact_integration.py --binary "$BINARY"
           python3 tests/impact_native.py
           python3 tests/impact_moonbit_corpus_test.py
+      - name: Verify cross-module MoonBit regressions fail the gate
+        run: |
+          python3 tests/impact_moonbit_smoke.py \
+            --binary "$PWD/_build/native/debug/build/cmd/impact/impact.exe"
       - name: Audit MoonImpact stability on a MoonBit module
         run: |
           # The repository root is a MoonBit module. The audit plans it

@@ -203,6 +203,10 @@ test "MoonBit safe fixes preserve CRLF and skip final raw content newline" {
     fix_moonbit_whitespace(src, true, None, true),
     "let value = 1\r\nlet other = 2\r\n",
   )
-  let raw = "let value =\n  #|payload  "
-  assert_eq(fix_moonbit_whitespace(raw, true, None, true), raw)
+  for
+    raw in [
+      "let value =\n  #|payload  ", "let value = #|payload\t  ", "let value = $|payload\t  ",
+    ] {
+    assert_eq(fix_moonbit_whitespace(raw, true, Some(4), true), raw)
+  }
 }

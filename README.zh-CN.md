@@ -1,6 +1,6 @@
 # MoonImpact
 
-[English](<README.md>) | [简体中文](<README.zh-CN.md>)
+[English](https://github.com/ximo-156/MoonRipple/blob/main/README.md) | **简体中文**
 
 MoonImpact 针对一次代码变更回答一个问题：**应该运行哪些测试，以及为什么**。它使用 [MoonBit](https://www.moonbitlang.com/) 编写，支持为两类项目生成测试计划：
 

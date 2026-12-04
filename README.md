@@ -1,6 +1,6 @@
 # MoonImpact
 
-[English](<README.md>) | [简体中文](<README.zh-CN.md>)
+**English** | [简体中文](https://github.com/ximo-156/MoonRipple/blob/main/README.zh-CN.md)
 
 MoonImpact answers one question for a code change: **which tests should run,
 and why**. It is written in [MoonBit](https://www.moonbitlang.com/) and plans

@@ -7,6 +7,7 @@ priv struct MoonbitLexView {
   code : String
   comments : String
   protected : Array[Bool]
+  ends_in_raw : Bool
   issues : Array[(Int32, String)]
 }
 
@@ -31,7 +32,6 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
   let stack : Array[MoonbitLexState] = [MLCode]
   let mut i = 0
   let mut line = 1
-  let mut prefix = true
   while i < chars.length() {
     let c = chars[i]
     if i == 0 && c == '\u{FEFF}' {
@@ -53,7 +53,6 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
         MLCode => ()
       }
       line += 1
-      prefix = true
       i += 1
       continue
     }
@@ -100,20 +99,19 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     }
     let in_literal = stack.length() > 1
     protected[i] = in_literal
+    // Raw line literals can start after code (e.g. `let s = #|text`).
+    // Keep their braces and test-like words out of the declaration view.
     if !in_literal &&
-      prefix &&
       (c == '#' || c == '$') &&
       i + 1 < chars.length() &&
       chars[i + 1] == '|' {
       protected[i] = true
       protected[i + 1] = true
       stack.push(MLRaw(c == '$'))
-      prefix = false
       i += 2
       continue
     }
     if c == '/' && i + 1 < chars.length() && chars[i + 1] == '/' {
-      prefix = false
       while i < chars.length() && chars[i] != '\n' {
         comments[i] = chars[i]
         protected[i] = in_literal
@@ -158,7 +156,6 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
       if depth != 0 {
         issues.push((opened, "unterminated block comment"))
       }
-      prefix = false
       continue
     }
     if c == '"' || c == '\'' {
@@ -167,7 +164,6 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
         chars[i - 1] == 'b' &&
         (i < 2 || !moonbit_is_ident_char(chars[i - 2]))
       stack.push(MLQuote(c, c == '"' && !bytes))
-      prefix = false
       i += 1
       continue
     }
@@ -176,7 +172,6 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
         if c == '}' && depth == 0 {
           ignore(stack.pop())
           i += 1
-          prefix = false
           continue
         }
         if c == '{' {
@@ -191,25 +186,18 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     if !in_literal {
       declarations[i] = c
     }
-    if c != ' ' && c != '\t' && c != '\r' {
-      prefix = false
-    }
     i += 1
   }
-  if stack.length() > 1 {
-    match stack[stack.length() - 1] {
-      MLRaw(_) => ()
-      _ =>
-        issues.push(
-          (line, "unterminated string or interpolation at end of file"),
-        )
-    }
+  let ends_in_raw = stack[stack.length() - 1] is MLRaw(_)
+  if stack.length() > 1 && !ends_in_raw {
+    issues.push((line, "unterminated string or interpolation at end of file"))
   }
   {
     declarations: String::from_array(declarations),
     code: String::from_array(code),
     comments: String::from_array(comments),
     protected,
+    ends_in_raw,
     issues,
   }
 }
@@ -257,8 +245,8 @@ pub fn fix_moonbit_whitespace(
   tab_width : Int32?,
   final_newline : Bool,
 ) -> String raise {
-  validate_moonbit_source(source)
   let view = moonbit_lex(source)
+  validate_moonbit_view(view)
   let chars = source.to_array()
   let remove = Array::make(chars.length(), false)
   if trailing {
@@ -303,12 +291,11 @@ pub fn fix_moonbit_whitespace(
     }
   }
   let fixed = out.to_string()
-  if final_newline && !fixed.is_empty() && !fixed.has_suffix("\n") {
-    let raw_lines = fixed.split("\n").to_array()
-    let last = raw_lines[raw_lines.length() - 1].trim().to_owned()
-    if !last.has_prefix("#|") && !last.has_prefix("$|") {
-      return fixed + (if source.contains("\r\n") { "\r\n" } else { "\n" })
-    }
+  if final_newline &&
+    !fixed.is_empty() &&
+    !fixed.has_suffix("\n") &&
+    !view.ends_in_raw {
+    return fixed + (if source.contains("\r\n") { "\r\n" } else { "\n" })
   }
   fixed
 }

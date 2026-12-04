@@ -36,6 +36,83 @@ test "moonbit inventory includes inline tests and executable documentation" {
 }
 
 ///|
+test "moonbit inventory finds tests after same-line declarations" {
+  for
+    source in [
+      "pub fn value() -> Int { 42 }; test { assert_eq(value(), 42) }\n", "pub fn value() -> Int {\n  42\n}; test { assert_eq(value(), 42) }\n",
+      "let value = 42; test { assert_eq(value, 42) }\n", "#cfg(target=\"native\")\ntest { assert_true(true) }\n",
+      "let open_brace = #| {\ntest {}\nlet close_brace = #| }\n",
+    ] {
+    assert_true(impact_mbt_source_contains_tests("lib.mbt", source))
+  }
+  for
+    source in [
+      "pub fn contest() -> Unit {}\n", "let text = \"test {}\"; pub fn value() -> Int { 42 }\n",
+      "pub fn value() -> Int { 42 }; // test { assert_true(true) }\n", "let text =\n  #| test { }\n",
+      "let text = #| test { }\n", "let text = @test.fixture()\n",
+    ] {
+    assert_false(impact_mbt_source_contains_tests("lib.mbt", source))
+  }
+}
+
+///|
+test "moonbit documentation inventory accepts fence lengths whitespace and language case" {
+  for
+    (fence, info) in [
+      ("````", "mbt check"),
+      ("~~~~", "mbt check"),
+      ("```", "mbt\tcheck"),
+      ("```", "mbt \tcheck"),
+      ("```", "moonbit\tcheck"),
+      ("```", "MoonBit check"),
+      ("```", " mbt CHECK"),
+      ("```", "mbt  check"),
+    ] {
+    let body = fence + info + "\ntest { assert_true(true) }\n" + fence
+    assert_true(impact_mbt_source_contains_tests("README.mbt.md", body))
+    let doc = "/// " +
+      fence +
+      info +
+      "\n/// test { assert_true(true) }\n/// " +
+      fence +
+      "\npub fn value() -> Int { 42 }\n"
+    assert_true(impact_mbt_source_contains_tests("lib.mbt", doc))
+  }
+  for info in ["typescript check", "mbt", "mbt unchecked", "mbtest check"] {
+    assert_false(
+      impact_mbt_source_contains_tests("README.mbt.md", "```" + info + "\n```"),
+    )
+  }
+}
+
+///|
+test "workspace inline-only consumer stays selected across a module dependency" {
+  let sources = [
+    ("moon.work", "members = [\"shared\", \"app\", \"isolated\"]\n"),
+    ("shared/moon.mod", "name = \"fixture/shared\"\n"),
+    ("shared/moon.pkg", ""),
+    ("shared/lib.mbt", "pub fn value() -> Int { 42 }\n"),
+    ("app/moon.mod", "name = \"fixture/app\"\n"),
+    ("app/moon.pkg", "import { \"fixture/shared\", }\n"),
+    (
+      "app/lib.mbt", "pub fn value() -> Int { @shared.value() }; test { assert_eq(value(), 42) }\n",
+    ),
+    ("isolated/moon.mod", "name = \"fixture/isolated\"\n"),
+    ("isolated/moon.pkg", ""),
+    ("isolated/lib_test.mbt", "test { assert_true(true) }\n"),
+  ]
+  let plan = impact_mbt_workspace_plan(sources, ["shared/lib.mbt"])
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.tests, ["app"])
+  assert_eq(plan.inventory, ["app", "isolated"])
+  assert_eq(plan.affected, ["app", "shared"])
+  assert_true(plan.issues.is_empty())
+  assert_eq(plan.traces.length(), 1)
+  assert_eq(plan.traces[0].chain[1].kind, "imports")
+  assert_eq(plan.traces[0].chain[1].dependent, "app")
+}
+
+///|
 test "source directory maps module import names to disk packages" {
   for
     descriptor in [

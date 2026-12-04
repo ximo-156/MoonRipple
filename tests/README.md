@@ -128,7 +128,8 @@ These scripts are not included in `integration.py --phase all`:
 
 | Runner | Requirements and scope |
 |--------|------------------------|
-| [impact_integration.py](impact_integration.py) | Pass `--binary /absolute/path/to/impact.exe`; exercises planning and execution with isolated fixtures and fake runners. |
+| [impact_integration.py](<impact_integration.py>) | Pass `--binary /absolute/path/to/impact.exe`; exercises planning and execution with isolated fixtures and fake runners. |
+| [impact_moonbit_smoke.py](<impact_moonbit_smoke.py>) | Pass `--binary /absolute/path/to/impact.exe`; uses real `moon test` on a temporary workspace with no external dependencies. Injects an upstream behavior change and checks that the selective gate exits with 1 and reports the same three failing tests as the full suite. |
 | [impact_native.py](impact_native.py) | Run directly with Python; builds a temporary C driver using `cc` on macOS/Linux to test the native bridge. |
 | [impact_moonbit_corpus.py](impact_moonbit_corpus.py) | Supply `--binary` and repeated `--project NAME=DIR` for clean checkouts at the commits in [the corpus manifest](impact_moonbit_corpus.json). Runs the project's full suite and compares `moon test --outline` with static inventory; `--mutate` additionally injects declared faults and compares failure identities. Restores source bytes after each fault. No clones, toolchain changes or snapshot updates; `moon` may resolve dependencies and write build outputs. |
 | [impact_moonbit_corpus_test.py](impact_moonbit_corpus_test.py) | Five dependency-free tests for runner evidence parsing and source restoration on failed execution; included in CI. |

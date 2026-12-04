@@ -82,6 +82,7 @@ python3 tests/integration.py \
 | 运行器 | 要求和覆盖范围 |
 |--------|------------------------|
 | [impact_integration.py](<impact_integration.py>) | 传入 `--binary /absolute/path/to/impact.exe`；通过隔离的测试样例和模拟运行器验证计划生成与执行。 |
+| [impact_moonbit_smoke.py](<impact_moonbit_smoke.py>) | 传入 `--binary /absolute/path/to/impact.exe`；在无外部依赖的临时工作区使用真实 `moon test`。注入上游行为变更，核对选择性门禁以 1 退出，且失败的三个用例与全量执行逐项一致。 |
 | [impact_native.py](<impact_native.py>) | 直接使用 Python 运行；在 macOS/Linux 上使用 `cc` 构建临时 C 驱动程序，测试原生桥接。 |
 | [impact_moonbit_corpus.py](<impact_moonbit_corpus.py>) | 传入 `--binary` 和多个 `--project NAME=DIR`，使用[语料清单](<impact_moonbit_corpus.json>)中固定提交的干净检出目录。执行全量测试，并将 `moon test --outline` 与静态库存对照；加 `--mutate` 会临时注入声明的故障、逐项比较失败集合，之后恢复源码原始字节。不克隆、不改工具链、不更新快照；`moon` 可能解析依赖并写入构建产物。 |
 | [impact_moonbit_corpus_test.py](<impact_moonbit_corpus_test.py>) | 5 项无额外依赖的测试，覆盖运行器证据解析和异常时的源码恢复，纳入 CI。 |
