@@ -113,6 +113,55 @@ test "workspace inline-only consumer stays selected across a module dependency" 
 }
 
 ///|
+test "workspace byte interpolation tests remain in inventory and selection" {
+  let consumer =
+    #|let left : Bytes = b"\{"{"}"
+    #|test "downstream" { assert_eq(@shared.value(), 42) }
+    #|let right : Bytes = b"\{"}"}"
+  let sources = [
+    ("moon.work", "members = [\"shared\", \"app\", \"isolated\"]\n"),
+    ("shared/moon.mod", "name = \"fixture/shared\"\n"),
+    ("shared/moon.pkg", ""),
+    ("shared/lib.mbt", "pub fn value() -> Int { 42 }\n"),
+    ("shared/lib_wbtest.mbt", "test { assert_true(true) }\n"),
+    ("app/moon.mod", "name = \"fixture/app\"\n"),
+    ("app/moon.pkg", "import { \"fixture/shared\", }\n"),
+    ("app/lib.mbt", consumer),
+    ("isolated/moon.mod", "name = \"fixture/isolated\"\n"),
+    ("isolated/moon.pkg", ""),
+    ("isolated/lib_test.mbt", "test { assert_true(true) }\n"),
+  ]
+  for changed in ["shared/lib.mbt", "app/lib.mbt"] {
+    let plan = impact_mbt_workspace_plan(sources, [changed])
+    assert_eq(plan.strategy, "related")
+    assert_eq(plan.inventory, ["app", "isolated", "shared"])
+    assert_true(plan.issues.is_empty())
+    assert_true(plan.reasons.is_empty())
+    if changed == "shared/lib.mbt" {
+      assert_eq(plan.tests, ["app", "shared"])
+      assert_eq(plan.affected, ["app", "shared"])
+      assert_eq(plan.traces[0].chain[1].kind, "imports")
+    } else {
+      assert_eq(plan.tests, ["app"])
+      assert_eq(plan.affected, ["app"])
+    }
+  }
+}
+
+///|
+test "byte interpolation expressions and text cannot invent inline tests" {
+  let literals =
+    #|let text : Bytes = b"test \{"test { }"}"
+    #|let quoted : Bytes = b"test \{b"test { }"}"
+    #|let escaped : Bytes = b"\\{test { }}"
+  assert_false(impact_mbt_source_contains_tests("lib.mbt", literals))
+  // Incomplete interpolation must stay conservative rather than hide a package.
+  assert_true(
+    impact_mbt_source_contains_tests("lib.mbt", "let text = b\"\\{value\n"),
+  )
+}
+
+///|
 test "source directory maps module import names to disk packages" {
   for
     descriptor in [

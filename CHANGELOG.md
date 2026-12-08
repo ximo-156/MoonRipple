@@ -4,6 +4,19 @@
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- The MoonBit lexer now treats interpolated byte strings like interpolated strings,
+  including nested quotes. Inline tests following `{}`, `[]` or `()` byte interpolations
+  stay visible to inventory, and embedded calls remain lintable without treating literal
+  text as code. The findings fingerprint changes so incremental caches cannot reuse
+  pre-fix diagnostics.
+- The real cross-module MoonImpact smoke compares test inventory with `moon test
+  --outline`, checks related and full-fallback failure identities for byte-string
+  interpolation regressions, and verifies source restoration.
+
 ## [0.3.2] — 2026-12-04
 
 ### Fixed

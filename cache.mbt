@@ -29,6 +29,11 @@
 const CACHE_VERSION : Int32 = 3
 
 ///|
+/// Generation of cached lint findings. Bump when scanner or rule behavior
+/// changes so an older verdict cannot hide new findings after an upgrade.
+const FINDINGS_VERSION : Int32 = 2
+
+///|
 /// Parser generation of the cached structural models. Bump whenever the
 /// parser's output changes (a new statement shape, a fixed misparse), so a
 /// model produced by an older front end cannot outlive the fix. A mismatch
@@ -181,18 +186,17 @@ pub fn content_hash(source : String) -> String {
 }
 
 ///|
-/// Fingerprint of the effective rule set. Everything that can change a
-/// finding is folded in: rule ids, severities, messages, extension filters,
-/// matcher/check parameters, per-rule scopes and the global scope. The
-/// digest is taken over a canonical, order-sensitive rendering so that
-/// reordering rules is still a cache invalidation (it changes report order).
+/// Fingerprint of the effective rule set and scanner generation. Everything
+/// that can change a finding is folded in: rule ids, severities, messages,
+/// extension filters, matcher/check parameters, and per-rule and global scopes.
+/// The digest is order-sensitive because reordering rules changes report order.
 pub fn config_fingerprint(
   rules : Array[Rule],
   file_rules : Array[FileRule],
   structural_rules : Array[StructuralRule],
   scope : Scope,
 ) -> String {
-  let parts : Array[String] = []
+  let parts : Array[String] = ["findings|\{FINDINGS_VERSION}"]
   for r in rules {
     let unless = match r.unless {
       None => "-"

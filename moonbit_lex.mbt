@@ -160,10 +160,10 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     }
     if c == '"' || c == '\'' {
       protected[i] = true
-      let bytes = i > 0 &&
-        chars[i - 1] == 'b' &&
-        (i < 2 || !moonbit_is_ident_char(chars[i - 2]))
-      stack.push(MLQuote(c, c == '"' && !bytes))
+      // Both String and Bytes double-quoted literals support interpolation.
+      // Nested quotes must stay in their own state so literal grouping cannot
+      // leak into the declaration view and hide a later top-level test.
+      stack.push(MLQuote(c, c == '"'))
       i += 1
       continue
     }

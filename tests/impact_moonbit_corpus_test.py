@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate corpus evidence parsing and restoration on failed execution."""
+"""Validate runner evidence parsing and restoration on failed execution."""
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import impact_moonbit_corpus as corpus
+import impact_moonbit_smoke as smoke
 
 
 class CorpusEvidenceTests(unittest.TestCase):
@@ -47,6 +48,19 @@ class CorpusEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 corpus.mutation_audit(Path("/unused/impact"), Path(directory).resolve(),
                                       dict(name="escape", path="../outside.mbt"))
+
+
+class SmokeEvidenceTests(unittest.TestCase):
+    def test_timeout_preserves_partial_runner_output(self):
+        argv = ["moon", "test"]
+        records = []
+        error = subprocess.TimeoutExpired(argv, 5, output=b"partial plan", stderr=b"partial diagnostics")
+        with patch.object(smoke, "command", side_effect=error):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                smoke.run("fault", argv, Path.cwd(), records, tests=True, plan=True)
+        self.assertEqual(records, [dict(label="fault", argv=argv, cwd=str(Path.cwd()),
+                                        exit=None, timeout_seconds=5,
+                                        stdout="partial plan", stderr="partial diagnostics")])
 
 
 if __name__ == "__main__":

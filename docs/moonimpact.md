@@ -39,6 +39,8 @@ A MoonBit module is a tree of packages, each declared by a `moon.pkg`
   names to filesystem package paths, including nested modules;
 - inventory includes top-level test blocks in ordinary source, even after a
   same-line declaration separated by `;`, as well as dedicated test files;
+  interpolated byte-string expressions (including nested quoted literals) do not
+  hide a following top-level test from the inventory;
 - `mbt` / `moonbit` fences marked `test` or `check` in `///` comments and
   `.mbt.md` are conservative inventory hints. Fence markers can be longer than
   three characters; tags are case-insensitive and allow whitespace separators

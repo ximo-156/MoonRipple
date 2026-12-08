@@ -42,6 +42,14 @@ test "config fingerprint is stable for identical configs" {
 }
 
 ///|
+test "incremental findings from before the MoonBit lexer fix are invalidated" {
+  let legacy = Cache::new(fnv1a_hex("global|+[]-[]"))
+  let current = config_fingerprint([], [], [], Scope::empty())
+  assert_false(legacy.is_current(current))
+  assert_true(Cache::new(current).is_current(current))
+}
+
+///|
 test "config fingerprint changes when any rule input changes" {
   let base = config_fingerprint(
     [cache_test_rule("no-foo", Contains("foo"), None)],

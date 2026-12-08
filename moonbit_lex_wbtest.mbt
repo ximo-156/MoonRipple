@@ -97,6 +97,97 @@ test "MoonBit interpolations preserve nested code but not text for declarations"
 }
 
 ///|
+test "MoonBit byte interpolations do not hide following top-level tests" {
+  let braces =
+    #|let left : Bytes = b"\{"{"}"
+    #|test "visible" { assert_true(true) }
+    #|let right : Bytes = b"\{"}"}"
+  let brackets =
+    #|let left : Bytes = b"\{"["}"
+    #|test "visible" { assert_true(true) }
+    #|let right : Bytes = b"\{"]"}"
+  let parentheses =
+    #|let left : Bytes = b"\{"("}"
+    #|test "visible" { assert_true(true) }
+    #|let right : Bytes = b"\{")"}"
+  let nested =
+    #|let left : Bytes = b"\{"\{"{"}"}"
+    #|test "visible" { assert_true(true) }
+    #|let right : Bytes = b"\{b"\{"}"}"}"
+  for source in [braces, brackets, parentheses, nested] {
+    let view = moonbit_lex(source)
+    assert_true(view.issues.is_empty())
+    assert_eq(
+      view.declarations.split("\n").to_array()[0].trim(),
+      "let left : Bytes = b",
+    )
+    assert_eq(
+      view.declarations.split("\n").to_array()[2].trim(),
+      "let right : Bytes = b",
+    )
+    let decls = scan_moonbit_decls_view(view)
+    assert_eq(decls.length(), 3)
+    assert_eq(decls[1].kind, MTest)
+    assert_true(impact_mbt_source_contains_tests("lib.mbt", source))
+  }
+}
+
+///|
+test "MoonBit byte interpolation code is checked without treating literal text as calls" {
+  let source =
+    #|fn bytes(value : Int?) -> Bytes {
+    #|  b"panic() \{if true { value.unwrap() } else { 0 }}"
+    #|}
+    #|pub fn after() -> Unit {}
+  let view = moonbit_lex(source)
+  assert_true(view.issues.is_empty())
+  assert_true(view.code.contains("value.unwrap()"))
+  assert_false(view.code.contains("panic()"))
+  assert_false(view.declarations.contains("value.unwrap()"))
+  assert_eq(scan_moonbit_decls_view(view).length(), 2)
+  let findings = analyze_moonbit(
+    [("a.mbt", source)],
+    moonbit_test_rules(MoonbitNoUnwrap),
+  )
+  assert_eq(findings.length(), 1)
+  assert_eq(findings[0].line, 2)
+  assert_eq(
+    analyze_moonbit([("a.mbt", source)], moonbit_test_rules(MoonbitNoPanic)).length(),
+    0,
+  )
+}
+
+///|
+test "MoonBit whitespace fixes preserve byte interpolation contents and nested strings" {
+  let source =
+    #|\tlet left : Bytes = b"\{"{\t  "}"\t
+    #|test "visible" { assert_true(true) }\t
+    #|let right : Bytes = b"\{"}\t  "}"
+  // Use actual tabs both in code and in the interpolation's nested literal.
+  let source = source.replace_all(old="\\t", new="\t")
+  let fixed = fix_moonbit_whitespace(source, true, Some(2), true)
+  assert_true(fixed.has_prefix("  let left"))
+  assert_true(fixed.contains("b\"\\{\"{\t  \"}\"\n"))
+  assert_true(fixed.contains("b\"\\{\"}\t  \"}\"\n"))
+  assert_true(fixed.contains("test \"visible\" { assert_true(true) }\n"))
+  assert_eq(fix_moonbit_whitespace(fixed, true, Some(2), true), fixed)
+}
+
+///|
+test "MoonBit escaped byte interpolation and character braces stay literal" {
+  let source =
+    #|let escaped : Bytes = b"\\{panic()}"
+    #|let brace : Byte = b'{'
+    #|let quote : Char = '"'
+    #|test "visible" { assert_true(true) }
+  let view = moonbit_lex(source)
+  assert_true(view.issues.is_empty())
+  assert_false(view.code.contains("panic()"))
+  assert_eq(scan_moonbit_decls_view(view).length(), 4)
+  assert_true(impact_mbt_source_contains_tests("lib.mbt", source))
+}
+
+///|
 test "MoonBit top-level test bodies are exempt from call policies" {
   let src =
     #|test "allowed" { panic(); println("output"); value.unwrap() }
