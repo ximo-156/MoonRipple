@@ -11,10 +11,13 @@ MoonImpact 针对一次代码变更回答一个问题：**应该运行哪些测�
 
 模型只能证明它能看到的关联。清单中从未声明的依赖对模型不可见，因此，计划不能证明所有受影响的包都已被选中。
 
-构建与运行要求 **moonc 1.0.0-rc1 或更新版本**，可先检查当前编译器：
+**黑客松验收复现：**[十二月赛验收指南](<docs/hackathon-2026-december.md>)提供干净构建、工作区选测/回退演示、真实故障回归和本期提交证据。
+
+构建与运行要求 **moonc 1.0.0-rc1 或更新版本**。首次使用新安装的工具链，请先运行 `moon update` 获取 Mooncakes 索引，再解析项目依赖：
 
 ```sh
 python3 tests/check_toolchain.py
+moon update
 moon build --target native
 
 # MoonBit 模块：本仓库根目录没有 moon.work。
@@ -144,6 +147,7 @@ Mooncakes 模块名为 [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/
 # 克隆并构建
 git clone https://github.com/ximo-156/MoonRipple
 cd MoonRipple
+moon update
 moon build --target native
 ```
 

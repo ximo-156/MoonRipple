@@ -45,3 +45,4 @@ target/
 examples/**/graph.native.json
 examples/**/api.snapshot.json
 uedt_*.mp4
+docs/hackathon-2026-december.md

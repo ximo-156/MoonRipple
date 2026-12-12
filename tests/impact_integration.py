@@ -530,6 +530,9 @@ const source = fs.readFileSync('src/value.ts', 'utf8')
         trace = next(t for t in doc["traces"] if t["test"] == "app/testonly")
         self.assertEqual(trace["chain"][-1]["dependency"], "shared")
         self.assertEqual(trace["chain"][-1]["dependent"], "app/testonly")
+        self.assertEqual(trace["chain"][-1]["kind"], "test-imports")
+        ordinary = next(t for t in doc["traces"] if t["test"] == "app")
+        self.assertEqual(ordinary["chain"][-1]["kind"], "imports")
         self.assertFalse(self.marker.exists())
 
     def test_workspace_run_filters_packages_from_the_workspace_root(self):

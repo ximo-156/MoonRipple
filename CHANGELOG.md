@@ -8,6 +8,9 @@ All notable changes to this project are documented in this file.
 
 ### Fixed
 
+- MoonImpact labels `import { ... } for "test"` and `for "wbtest"` as
+  `test-imports` in evidence chains, rather than ordinary `imports`. These
+  dependencies still participate in test selection.
 - The MoonBit lexer now treats interpolated byte strings like interpolated strings,
   including nested quotes. Inline tests following `{}`, `[]` or `()` byte interpolations
   stay visible to inventory, and embedded calls remain lintable without treating literal

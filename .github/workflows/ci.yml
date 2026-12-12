@@ -24,6 +24,8 @@ jobs:
           moon version --all
           python3 tests/check_toolchain_test.py
           python3 tests/check_toolchain.py
+      - name: Update Mooncakes registry
+        run: moon update
       - name: Type-check native
         run: moon check --target native
       - name: Test native

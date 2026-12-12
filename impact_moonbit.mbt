@@ -164,11 +164,12 @@ fn impact_mbt_manifest_imports(
   let mut i = 0
   while i < tokens.length() {
     let mut j = i
-    let matched = if keyword == "import" {
-      tokens[i].kind == 0 &&
+    let plain = tokens[i].kind == 0 &&
       tokens[i].text == "import" &&
       (i == 0 || tokens[i - 1].text != "-")
-    } else {
+    let matched = if plain {
+      true
+    } else if keyword != "import" {
       let prefix = if keyword == "test-import" { "test" } else { "wbtest" }
       if i + 2 < tokens.length() &&
         tokens[i].text == prefix &&
@@ -179,6 +180,8 @@ fn impact_mbt_manifest_imports(
       } else {
         false
       }
+    } else {
+      false
     }
     if matched {
       j += 1
@@ -186,6 +189,26 @@ fn impact_mbt_manifest_imports(
         return None
       }
       let end = tokens[j].mate
+      let block_keyword = if !plain {
+        keyword
+      } else if end + 2 < tokens.length() && tokens[end + 1].text == "for" {
+        // Only distinguish known test scopes. Unknown scopes still contribute
+        // edges just like ordinary imports, rather than dropping dependencies.
+        let scope = @json.parse(tokens[end + 2].text) catch {
+          _ => Json::null()
+        }
+        match scope {
+          Json::String("test") => "test-import"
+          Json::String("wbtest") => "wbtest-import"
+          _ => "import"
+        }
+      } else {
+        "import"
+      }
+      if block_keyword != keyword {
+        i = end + 1
+        continue
+      }
       j += 1
       while j < end {
         let value = @json.parse(tokens[j].text) catch { _ => return None }

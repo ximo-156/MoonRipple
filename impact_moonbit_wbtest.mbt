@@ -84,10 +84,19 @@ test "moonbit manifests may hold several import blocks" {
   // every block names a dependency.
   let crypto_like = "warnings = \"-alert_experimental\"\n\n" +
     "import {\n  \"moonbitlang/core/cmp\",\n}\n\n" +
-    "import {\n  \"moonbitlang/core/test\",\n  \"demo/mod\" @lib,\n} for \"test\"\n"
+    "import {\n  \"moonbitlang/core/test\",\n  \"demo/mod\" @lib,\n} for \"test\"\n" +
+    "#cfg(target=\"native\")\nimport { \"demo/mod/helpers\", } for \"wbtest\"\n"
   assert_eq(
     impact_mbt_manifest_imports(crypto_like, "import"),
-    Some(["moonbitlang/core/cmp", "moonbitlang/core/test", "demo/mod"]),
+    Some(["moonbitlang/core/cmp"]),
+  )
+  assert_eq(
+    impact_mbt_manifest_imports(crypto_like, "test-import"),
+    Some(["moonbitlang/core/test", "demo/mod"]),
+  )
+  assert_eq(
+    impact_mbt_manifest_imports(crypto_like, "wbtest-import"),
+    Some(["demo/mod/helpers"]),
   )
   let cfg_like = "#cfg(any(target=\"native\", target=\"wasm\"))\n" +
     "import {\n  \"moonbitlang/core/async/io\",\n}\n\n" +

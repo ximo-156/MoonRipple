@@ -270,7 +270,11 @@ test "manifest metadata comments and quoted import text cannot invent dependenci
     "#cfg(target=\"native\")\nimport { \"demo/mod/native\", } for \"wbtest\""
   assert_eq(
     impact_mbt_manifest_imports(source, "import"),
-    Some(["demo/mod/base", "demo/mod/native"]),
+    Some(["demo/mod/base"]),
+  )
+  assert_eq(
+    impact_mbt_manifest_imports(source, "wbtest-import"),
+    Some(["demo/mod/native"]),
   )
   assert_eq(
     impact_mbt_manifest_imports("import { unknown_expression }", "import"),

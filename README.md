@@ -26,11 +26,17 @@ The model can only prove the links it can see. A dependency that is never
 declared in a manifest is invisible to it, so a plan is not proof that every
 affected package was selected.
 
+**Hackathon review:** the [December acceptance guide (Chinese)](<docs/hackathon-2026-december.md>)
+links the scoped commits and reproduces a clean build, workspace selection and
+fallback, and real-toolchain fault checks.
+
 Building and running require **moonc 1.0.0-rc1 or newer**. Check the active
-compiler before building:
+compiler before building. Run `moon update` first on a fresh toolchain to
+populate the Mooncakes registry before resolving project dependencies.
 
 ```sh
 python3 tests/check_toolchain.py
+moon update
 moon build --target native
 
 # A MoonBit module: this repository's root has no moon.work.
@@ -229,6 +235,7 @@ the tokenizer and import-graph layers.
 # Clone and build
 git clone https://github.com/ximo-156/MoonRipple
 cd MoonRipple
+moon update
 moon build --target native
 ```
 

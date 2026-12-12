@@ -45,9 +45,10 @@ A MoonBit module is a tree of packages, each declared by a `moon.pkg`
   `.mbt.md` are conservative inventory hints. Fence markers can be longer than
   three characters; tags are case-insensitive and allow whitespace separators
   including tabs. `moon test` decides which examples actually execute;
-- every `import` block in a manifest counts — plain, `for "test"` and
-  `#cfg(...)`-conditional alike — because a test-only dependency still decides
-  whether that package's tests can observe a change;
+- every `import` block in a manifest counts — plain, test-only (`for "test"`
+  and `for "wbtest"`) and `#cfg(...)`-conditional alike — because a test-only
+  dependency still decides whether that package's tests can observe a change.
+  Test-only edges are identified as `test-imports` in evidence chains;
 - a changed file selects the package that owns it (the longest package
   directory prefix; the module root package owns the rest) plus every package
   that transitively imports it, test-only imports included;
@@ -80,6 +81,7 @@ workspace example is `examples/workspace-demo`:
 
 ```sh
 python3 tests/check_toolchain.py
+moon update
 moon build --target native
 BIN="$PWD/_build/native/debug/build/cmd/impact/impact.exe"
 
