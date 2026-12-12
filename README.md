@@ -190,9 +190,11 @@ independently proven absence of copied code. This repository declares
 Apache-2.0 in [LICENSE](<LICENSE>); see [third-party attribution](<THIRD_PARTY_NOTICES.md>).
 
 The Mooncakes module is [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/moonlint).
-Version **0.3.2** fixes MoonImpact's MoonBit test discovery without changing
-the library's public interface. The verification records describe specific local
-runs. The MoonBit module-planning work was committed in `1a5d8ce` (2026-11-12);
+Version **0.3.3** keeps inline tests after interpolated byte strings visible to
+MoonImpact, invalidates stale lint caches, and labels test-only imports correctly
+in evidence chains, without changing the library's public interface. The
+verification records describe specific local runs. The MoonBit module-planning
+work was committed in `1a5d8ce` (2026-11-12);
 see the [verification records](#verification-records) for the scope of each run.
 
 ### What it does
