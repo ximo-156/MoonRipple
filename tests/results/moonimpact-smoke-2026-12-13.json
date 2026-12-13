@@ -1,0 +1,238 @@
+{
+  "date": "2026-12-13",
+  "environment": "Debian 12 x86_64, QEMU",
+  "moon": "0.1.20261126 (ccd306a)",
+  "moonc": "v1.0.0-rc1+3c0520448",
+  "base_commit": "49b332709c2d33a81673877d65371a189ae5af3f",
+  "patched_git_blobs": {
+    "impact_moonbit.mbt": "d3c3666971e1b8d51e672e85ccdb389b121aab77",
+    "impact_moonbit_diversity_wbtest.mbt": "2f376790480683c5b206cb62f9ca3e894e5edad7",
+    "tests/impact_integration.py": "bfe6a0e3bad034d962119933b27eecf65cc8642c"
+  },
+  "binary_sha256": {
+    "base": "d29d847c52932235d0f6dc39839232fc163c344d28498c356c2d33050c0a2627",
+    "patched": "aa26fdc77ceead293f8e723d704f2c676c5add9266684b926d83761b2ccc504a"
+  },
+  "workspace_demo": {
+    "changed": [
+      "shared/shared.mbt"
+    ],
+    "selected": [
+      "app",
+      "app/testonly",
+      "shared"
+    ],
+    "inventory": [
+      "app",
+      "app/testonly",
+      "isolated",
+      "shared"
+    ],
+    "traces": [
+      {
+        "test": "app",
+        "changed": "shared/shared.mbt",
+        "chain": [
+          {
+            "dependency": "shared/shared.mbt",
+            "dependent": "shared",
+            "kind": "owns",
+            "line": 0,
+            "column": 0
+          },
+          {
+            "dependency": "shared",
+            "dependent": "app",
+            "kind": "imports",
+            "line": 0,
+            "column": 0
+          }
+        ]
+      },
+      {
+        "test": "app/testonly",
+        "changed": "shared/shared.mbt",
+        "chain": [
+          {
+            "dependency": "shared/shared.mbt",
+            "dependent": "shared",
+            "kind": "owns",
+            "line": 0,
+            "column": 0
+          },
+          {
+            "dependency": "shared",
+            "dependent": "app/testonly",
+            "kind": "test-imports",
+            "line": 0,
+            "column": 0
+          }
+        ]
+      },
+      {
+        "test": "shared",
+        "changed": "shared/shared.mbt",
+        "chain": [
+          {
+            "dependency": "shared/shared.mbt",
+            "dependent": "shared",
+            "kind": "owns",
+            "line": 0,
+            "column": 0
+          }
+        ]
+      }
+    ],
+    "edges": {
+      "base": 1,
+      "patched": 2
+    }
+  },
+  "smoke": {
+    "runner": "tests/impact_moonbit_smoke.py",
+    "runs_match_across_versions": true,
+    "inventory": {
+      "runner_packages": [
+        "app",
+        "byte_braces",
+        "byte_brackets",
+        "byte_parens",
+        "docs",
+        "guide",
+        "isolated",
+        "shared"
+      ],
+      "static_inventory": [
+        "app",
+        "byte_braces",
+        "byte_brackets",
+        "byte_parens",
+        "docs",
+        "guide",
+        "isolated",
+        "shared"
+      ],
+      "missing": [],
+      "conservative_extras": []
+    },
+    "edges": {
+      "base": 1,
+      "patched": 6
+    },
+    "source_restored": true,
+    "runs": {
+      "baseline moon test": {
+        "exit": 0,
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "failure_tests": []
+      },
+      "baseline MoonImpact": {
+        "strategy": "related",
+        "exit": 0,
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "failure_tests": []
+      },
+      "fault with moon test": {
+        "exit": 2,
+        "total": 8,
+        "passed": 2,
+        "failed": 6,
+        "failure_tests": [
+          "[fixture/app] test lib.mbt:1 (\"cross-module inline\") failed",
+          "[fixture/byte_braces] test lib.mbt:2 (\"byte braces inline\") failed",
+          "[fixture/byte_brackets] test lib.mbt:2 (\"byte brackets inline\") failed",
+          "[fixture/byte_parens] test lib.mbt:2 (\"byte parens inline\") failed",
+          "[fixture/docs] test lib.mbt:2 (\"comment doctest\") failed",
+          "[fixture/guide] test README.mbt.md:2 (\"markdown doctest\") failed"
+        ]
+      },
+      "fault with MoonImpact": {
+        "strategy": "related",
+        "exit": 1,
+        "total": 7,
+        "passed": 1,
+        "failed": 6,
+        "failure_tests": [
+          "[fixture/app] test lib.mbt:1 (\"cross-module inline\") failed",
+          "[fixture/byte_braces] test lib.mbt:2 (\"byte braces inline\") failed",
+          "[fixture/byte_brackets] test lib.mbt:2 (\"byte brackets inline\") failed",
+          "[fixture/byte_parens] test lib.mbt:2 (\"byte parens inline\") failed",
+          "[fixture/docs] test lib.mbt:2 (\"comment doctest\") failed",
+          "[fixture/guide] test README.mbt.md:2 (\"markdown doctest\") failed"
+        ]
+      },
+      "fault with full fallback": {
+        "strategy": "full",
+        "exit": 1,
+        "total": 8,
+        "passed": 2,
+        "failed": 6,
+        "failure_tests": [
+          "[fixture/app] test lib.mbt:1 (\"cross-module inline\") failed",
+          "[fixture/byte_braces] test lib.mbt:2 (\"byte braces inline\") failed",
+          "[fixture/byte_brackets] test lib.mbt:2 (\"byte brackets inline\") failed",
+          "[fixture/byte_parens] test lib.mbt:2 (\"byte parens inline\") failed",
+          "[fixture/docs] test lib.mbt:2 (\"comment doctest\") failed",
+          "[fixture/guide] test README.mbt.md:2 (\"markdown doctest\") failed"
+        ]
+      },
+      "restored moon test": {
+        "exit": 0,
+        "total": 8,
+        "passed": 8,
+        "failed": 0,
+        "failure_tests": []
+      },
+      "restored MoonImpact": {
+        "strategy": "related",
+        "exit": 0,
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "failure_tests": []
+      }
+    }
+  },
+  "js_verification": {
+    "rebuilt_patched_binary_sha256": "ba388495f959bafac8511dabc50573b89462c5b6c156df34225b4bdcdfd9680f",
+    "vitest_smoke": {
+      "runner": "tests/impact_vitest_smoke.py",
+      "status": "passed",
+      "node": "22.22.0",
+      "pnpm": "10.24.0",
+      "vitest": "3.2.6",
+      "esbuild": "0.28.2",
+      "fees_tests": ["test/fees.test.ts", "test/summary.test.ts"],
+      "theme_tests": ["test/theme.test.ts"],
+      "vitest_related_theme": {"exit": 0, "files_found": 0},
+      "runs": {
+        "fees": {"strategy": "related", "exit": 0, "total": 3, "passed": 3, "failed": 0},
+        "theme": {"strategy": "related", "exit": 0, "total": 1, "passed": 1, "failed": 0},
+        "fault_fees": {"strategy": "related", "exit": 1, "total": 3, "passed": 1, "failed": 2},
+        "fault_package_json": {"strategy": "full", "exit": 1, "total": 4, "passed": 2, "failed": 2}
+      }
+    },
+    "external_stability": {
+      "runner": "tests/impact_stability.py",
+      "project": "https://github.com/ximo-156/wot-lynx-ui",
+      "commit": "192557ad41ac95b3d09be9cfe8b510e6872bc2da",
+      "config": "examples/impact-wot-lynx-ui.json",
+      "samples": 20,
+      "status": "interrupted",
+      "passed": [
+        "test_change_input_sweep_never_misbehaves",
+        "test_degenerate_inputs_fail_loudly_or_plan_honestly",
+        "test_git_input_modes_agree_with_file_input"
+      ],
+      "unverified": [
+        "test_repeated_runs_are_byte_identical",
+        "test_report_is_create_only_and_html_has_no_scripts",
+        "test_timing_stays_bounded"
+      ]
+    }
+  }
+}

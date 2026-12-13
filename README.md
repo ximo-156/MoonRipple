@@ -26,9 +26,9 @@ The model can only prove the links it can see. A dependency that is never
 declared in a manifest is invisible to it, so a plan is not proof that every
 affected package was selected.
 
-**Hackathon review:** the [December acceptance guide (Chinese)](<docs/hackathon-2026-december.md>)
-links the scoped commits and reproduces a clean build, workspace selection and
-fallback, and real-toolchain fault checks.
+The [December hackathon demo (Chinese)](<docs/moonimpact-reproduction.zh-CN.md>)
+walks through a clean build, explains why three of four packages run, and
+compares failures from selected and full runs on the same change.
 
 Building and running require **moonc 1.0.0-rc1 or newer**. Check the active
 compiler before building. Run `moon update` first on a fresh toolchain to

@@ -35,6 +35,8 @@ test "diamond imports select both branches but not disconnected tests" {
   let plan = impact_mbt_diamond_plan(["base/value.mbt"])
   assert_eq(plan.strategy, "related")
   assert_eq(plan.tests, ["base", "left", "right", "tip"])
+  // Two imports of base and two imports by tip, including test-only edges.
+  assert_eq(plan.edge_count, 4)
   let trace = plan.traces.filter(trace => trace.test_file == "tip")[0]
   assert_eq(trace.chain.length(), 3)
   assert_eq(trace.chain[1].dependency, "base")
@@ -55,6 +57,7 @@ test "multiple changes union affected islands and remove duplicate input" {
   assert_eq(plan.changed, ["island/value.mbt", "left/value.mbt"])
   let leaf = impact_mbt_diamond_plan(["tip/value.mbt"])
   assert_eq(leaf.tests, ["tip"])
+  assert_eq(leaf.edge_count, 4)
 }
 
 ///|

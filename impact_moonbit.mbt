@@ -919,7 +919,7 @@ fn impact_moonbit_plan_from(
     issues: unique_issues,
     reasons,
     source_count: membership.length(),
-    edge_count: reverse.keys().length(),
+    edge_count: reverse.values().fold(init=0, (n, edges) => n + edges.length()),
     mode: "moonbit",
   }
 }

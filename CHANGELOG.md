@@ -4,6 +4,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- MoonImpact now counts each resolved MoonBit import edge when several packages
+  depend on the same package. The [workspace demo](<docs/moonimpact-reproduction.zh-CN.md>)
+  reports both imports of `shared`. Test selection is unchanged.
+
 ## [0.3.3] — 2026-12-12
 
 ### Fixed
