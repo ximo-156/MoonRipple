@@ -2546,7 +2546,7 @@ fn impact_extract_references(
     )
     return (scan.references, scan.issues)
   }
-  let code = if rel.has_suffix(".vue") {
+  let code = if impact_vue_extension(rel) {
     impact_dep_vue_code(scan, source)
   } else {
     source

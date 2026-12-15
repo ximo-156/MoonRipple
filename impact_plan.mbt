@@ -1,8 +1,13 @@
 ///|
+fn impact_vue_extension(path : String) -> Bool {
+  path.has_suffix(".vue") || path.has_suffix(".uvue")
+}
+
+///|
 fn impact_source_extension(path : String) -> Bool {
-  [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".vue"].any(ext => {
-    path.has_suffix(ext)
-  })
+  [
+    ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".vue", ".uvue",
+  ].any(ext => path.has_suffix(ext))
 }
 
 ///|
@@ -95,7 +100,8 @@ fn impact_module_candidates(
   }
   for
     ext in [
-      ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".json",
+      ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".uvue",
+      ".json",
     ] {
     for
       path in [
@@ -728,7 +734,12 @@ fn impact_collect_paths(
   let directory = if dir == "" { root } else { join_path(root, dir) }
   let entries = @fs.read_dir(directory)
   for name in entries {
-    if config.skip_dirs.contains(name) {
+    let skip = if moonbit {
+      impact_moonbit_skip_dir(name)
+    } else {
+      config.skip_dirs.contains(name)
+    }
+    if skip {
       continue
     }
     let rel = if dir == "" { name } else { dir + "/" + name }

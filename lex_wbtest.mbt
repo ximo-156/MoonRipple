@@ -163,3 +163,20 @@ test "tokenize import statement shape" {
     "import", "{", "a", ",", "b", "as", "c", "}", "from", "'./m'", ";",
   ])
 }
+
+///|
+test "tokenize template body beginning with comment-like text" {
+  let toks = tokenize("const t = `// text\\nexport { a }`;\nconst after = 2;")
+  assert_eq(toks.count_if(t => t.kind == TokenKind::Backtick), 2)
+  assert_eq(toks.count_if(t => t.kind == TokenKind::TemplateText), 1)
+  assert_true(toks.any(t => t.kind == TokenKind::Ident && t.text == "after"))
+  let text = toks.filter(t => t.kind == TokenKind::TemplateText)[0]
+  assert_eq(text.text, "// text\\nexport { a }")
+}
+
+///|
+test "tokenize CRLF multiline template positions" {
+  let toks = tokenize("const t = `a\r\nb`;\r\nconst after = 1;")
+  let after = toks.filter(t => t.text == "after")[0]
+  assert_eq(after.line, 3)
+}

@@ -301,3 +301,32 @@ test "moonbit malformed manifests request every package instead of guessing" {
     }),
   )
 }
+
+///|
+test "moonbit manifest aliases accept hyphenated package names" {
+  let source = "import {\n  \"demo/mod\" @demo-mod,\n  \"demo/mod/other\" @demo-mod/other-2,\n}\n"
+  assert_eq(
+    impact_mbt_manifest_imports(source, "import"),
+    Some(["demo/mod", "demo/mod/other"]),
+  )
+  let sources = [
+    ("moon.mod", "name = \"demo/mod\""),
+    ("moon.pkg", ""),
+    ("lib.mbt", "pub fn value() -> Int { 1 }\ntest { assert_eq(value(), 1) }"),
+    ("use/moon.pkg", "import {\n  \"demo/mod\" @demo-mod,\n}\n"),
+    (
+      "use/use.mbt", "pub fn use() -> Int { @demo-mod.value() }\ntest { assert_eq(use(), 1) }",
+    ),
+  ]
+  let plan = impact_moonbit_plan_from(
+    "/fixture",
+    sources.map(pair => pair.0),
+    sources,
+    ["lib.mbt"],
+    "explicit",
+    [],
+  )
+  assert_eq(plan.strategy, "related")
+  assert_true(plan.issues.is_empty())
+  assert_eq(plan.tests, ["", "use"])
+}

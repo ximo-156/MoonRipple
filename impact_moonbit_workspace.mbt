@@ -38,7 +38,7 @@ fn impact_mbt_workspace_members(source : String) -> Array[String]? {
           Json::String(path) if path != "" => path
           _ => return None
         }
-        let path = if raw == "." || raw == "./" {
+        let path = if impact_mbt_is_root_path(raw) {
           ""
         } else {
           normalize_relative(raw) catch {

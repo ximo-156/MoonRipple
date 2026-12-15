@@ -434,3 +434,48 @@ test "impact malformed dependency expressions force fallback" {
     assert_true(issues.length() > 0)
   }
 }
+
+///|
+test "impact uvue single-file components use Vue extraction" {
+  let source =
+    #|<script setup lang="ts">
+    #|  import { value } from './value'
+    #|  const data = readSource('src/data.json')
+    #|</script>
+    #|<template><view>{{ value }}</view></template>
+    #|<style lang="scss">@use './theme';</style>
+  let (references, issues) = impact_extract_references(
+    "src/Page.uvue",
+    source,
+    ["readSource"],
+  )
+  assert_eq(issues.length(), 0)
+  assert_eq(impact_dep_test_paths(references, "import"), ["./value"])
+  assert_eq(impact_dep_test_paths(references, "read-root"), ["src/data.json"])
+  assert_true(references.any(reference => reference.kind.has_prefix("style-")))
+}
+
+///|
+test "impact uvue source changes flow through imports to tests" {
+  let sources = [
+    (
+      "src/Page.uvue", "<script setup lang=\"ts\">\nimport { value } from './value'\n</script>\n<template><view/></template>\n",
+    ),
+    ("src/value.ts", "export const value = 1\n"),
+    (
+      "test/page.test.ts", "import Page from '../src/Page.uvue'\nconsole.log(Page)\n",
+    ),
+  ]
+  let paths = sources.map(pair => pair.0)
+  let plan = build_impact_plan(
+    "/fixture",
+    sources,
+    paths,
+    ["src/value.ts"],
+    impact_default_config(),
+    "explicit",
+    [],
+  )
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.tests, ["test/page.test.ts"])
+}

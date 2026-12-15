@@ -49,12 +49,12 @@ fn impact_mbt_doctest_fence(line : StringView) -> Bool {
   }
   let mut language = true
   while i < chars.length() {
-    if chars[i].is_whitespace() {
+    if moonbit_is_whitespace(chars[i]) {
       i += 1
       continue
     }
     let start = i
-    while i < chars.length() && !chars[i].is_whitespace() {
+    while i < chars.length() && !moonbit_is_whitespace(chars[i]) {
       i += 1
     }
     let word = String::from_array(chars[start:i]).to_lower()
@@ -89,8 +89,12 @@ fn impact_mbt_source_contains_tests(path : String, source : String) -> Bool {
   // Counting a displayed/unsupported fence conservatively only adds a package;
   // it cannot suppress real tests. Fence execution remains the runner's job.
   for line in docs.split("\n") {
-    let text = line.trim()
-    let content = if text.has_prefix("///") { text[3:].trim() } else { text }
+    let text = moonbit_trim(line)
+    let content = if text.has_prefix("///") {
+      moonbit_trim(text[3:])
+    } else {
+      text
+    }
     if impact_mbt_doctest_fence(content) {
       return true
     }

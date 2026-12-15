@@ -301,3 +301,83 @@ test "MoonBit safe fixes preserve CRLF and skip final raw content newline" {
     assert_eq(fix_moonbit_whitespace(raw, true, Some(4), true), raw)
   }
 }
+
+///|
+test "MoonBit same-line test blocks are exempt from call and TODO rules" {
+  let src =
+    #|pub fn value() -> Int { 42 }; test "same line" {
+    #|  // TODO: inside the test
+    #|  panic()
+    #|  println("output")
+    #|  Option::None.unwrap()
+    #|}
+    #|fn run() -> Unit { panic() }
+  let panic_findings = analyze_moonbit(
+    [("a.mbt", src)],
+    moonbit_test_rules(MoonbitNoPanic),
+  )
+  assert_eq(panic_findings.length(), 1)
+  assert_eq(panic_findings[0].line, 7)
+  assert_eq(
+    analyze_moonbit([("a.mbt", src)], moonbit_test_rules(MoonbitNoPrintln)).length(),
+    0,
+  )
+  assert_eq(
+    analyze_moonbit([("a.mbt", src)], moonbit_test_rules(MoonbitNoUnwrap)).length(),
+    0,
+  )
+  assert_eq(
+    analyze_moonbit([("a.mbt", src)], moonbit_test_rules(MoonbitNoTodo)).length(),
+    0,
+  )
+}
+
+///|
+test "MoonBit lint recognizes all MoonBit whitespace characters" {
+  for space in ["\u{00A0}", "\u{3000}", "\u{FEFF}"] {
+    let naming = analyze_moonbit(
+      [("a.mbt", "// lead\n\{space}pub fn BadName() -> Unit {}\n")],
+      moonbit_test_rules(MoonbitNaming),
+    )
+    assert_eq(naming.length(), 1)
+    let calls = analyze_moonbit(
+      [("a.mbt", "fn run() -> Unit { panic\{space}() }\n")],
+      moonbit_test_rules(MoonbitNoPanic),
+    )
+    assert_eq(calls.length(), 1)
+    let tests = analyze_moonbit(
+      [("a.mbt", "// lead\n\{space}test { panic() }\n")],
+      moonbit_test_rules(MoonbitNoPanic),
+    )
+    assert_eq(tests.length(), 0)
+  }
+  let todo = analyze_moonbit(
+    [("a.mbt", "//\u{00A0}TODO: fix\n")],
+    moonbit_test_rules(MoonbitNoTodo),
+  )
+  assert_eq(todo.length(), 1)
+}
+
+///|
+test "MoonBit reference-qualified public methods are scanned" {
+  let documented = "///|\n/// Writes a value.\npub fn[T : Show] &Logger::write_object(self : &Logger, value : T) -> Unit {}\n"
+  validate_moonbit_source(documented)
+  let decls = scan_moonbit_decls(documented)
+  assert_eq(decls.length(), 1)
+  assert_eq(decls[0].kind, MFn)
+  assert_eq(decls[0].name, "write_object")
+  assert_eq(decls[0].receiver, "&Logger")
+  assert_true(decls[0].has_doc)
+  let undocumented = "pub fn[T : Show] &Logger::write_iter(self : &Logger, values : Iter[T]) -> Unit {}\n"
+  validate_moonbit_source(undocumented)
+  let missing = scan_moonbit_decls(undocumented)
+  assert_eq(missing.length(), 1)
+  assert_eq(missing[0].name, "write_iter")
+  assert_eq(
+    analyze_moonbit(
+      [("a.mbt", undocumented)],
+      moonbit_test_rules(MoonbitRequirePublicDoc),
+    ).length(),
+    1,
+  )
+}

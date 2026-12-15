@@ -60,6 +60,41 @@ fn moonbit_is_ident_char(c : Char) -> Bool {
 }
 
 ///|
+/// MoonBit whitespace as defined by the lexical grammar. Line breaks are
+/// included so callers can share one trim helper.
+fn moonbit_is_whitespace(c : Char) -> Bool {
+  c == '\t' ||
+  c == '\u{B}' ||
+  c == '\u{C}' ||
+  c == ' ' ||
+  c == '\u{A0}' ||
+  c == '\u{1680}' ||
+  (c >= '\u{2000}' && c <= '\u{200A}') ||
+  c == '\u{202F}' ||
+  c == '\u{205F}' ||
+  c == '\u{3000}' ||
+  c == '\u{FEFF}' ||
+  c == '\r' ||
+  c == '\n'
+}
+
+///|
+/// Trim MoonBit whitespace, including non-ASCII whitespace that String::trim
+/// does not remove.
+fn moonbit_trim(text : StringView) -> String {
+  let chars = text.to_array()
+  let mut start = 0
+  let mut end = chars.length()
+  while start < end && moonbit_is_whitespace(chars[start]) {
+    start += 1
+  }
+  while end > start && moonbit_is_whitespace(chars[end - 1]) {
+    end -= 1
+  }
+  String::from_array(chars[start:end])
+}
+
+///|
 /// Blank comments and string/char literals in place, preserving newlines and
 /// columns so brace depth and line numbers still line up with the raw source.
 ///
@@ -73,7 +108,7 @@ fn moonbit_strip(src : String) -> String {
 ///|
 fn moonbit_skip_spaces(chars : Array[Char], start : Int32) -> Int32 {
   let mut i = start
-  while i < chars.length() && (chars[i] == ' ' || chars[i] == '\t') {
+  while i < chars.length() && moonbit_is_whitespace(chars[i]) {
     i += 1
   }
   i
@@ -184,11 +219,17 @@ fn moonbit_parse_decl(
         i = moonbit_skip_group(chars, i, '[', ']')
         i = moonbit_skip_spaces(chars, i)
       }
+      let mut receiver_prefix = ""
+      if i < n && chars[i] == '&' {
+        receiver_prefix = "&"
+        i += 1
+        i = moonbit_skip_spaces(chars, i)
+      }
       let (first, j) = moonbit_read_word(chars, i)
       let mut name = first
       let mut k = j
       if k + 1 < n && chars[k] == ':' && chars[k + 1] == ':' {
-        receiver = first
+        receiver = receiver_prefix + first
         k += 2
         let (second, l) = moonbit_read_word(chars, k)
         if second != "" {
@@ -305,14 +346,14 @@ fn scan_moonbit_decls_view(view : MoonbitLexView) -> Array[MoonbitDecl] {
   for idx in 0..<code_lines.length() {
     let (lineno, code_line) = code_lines[idx]
     let (_, comment) = comments[idx]
-    let text = comment.trim().to_owned()
-    let mut code = code_line.trim().to_owned()
+    let text = moonbit_trim(comment)
+    let mut code = moonbit_trim(code_line)
     if depth == 0 && code == "" && text.has_prefix("///|") {
       doc_active = false
       continue
     }
     if depth == 0 && code == "" && text.has_prefix("///") {
-      if text[3:].trim().to_owned() != "" {
+      if !moonbit_trim(text[3:]).is_empty() {
         doc_active = true
       }
       continue
@@ -519,7 +560,7 @@ fn moonbit_snippet(source : String, lineno : Int32) -> String {
   let mut current = 1
   for view in source.split("\n") {
     if current == lineno {
-      return view.to_owned().trim().to_owned()
+      return moonbit_trim(view)
     }
     current += 1
   }

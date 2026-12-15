@@ -146,6 +146,56 @@ fn impact_mbt_text_name(source : String) -> String? {
 }
 
 ///|
+fn impact_mbt_package_chars(text : String) -> Bool {
+  let chars = text.to_array()
+  if chars.is_empty() {
+    return false
+  }
+  for c in chars {
+    if !((c >= 'A' && c <= 'Z') ||
+      (c >= 'a' && c <= 'z') ||
+      (c >= '0' && c <= '9') ||
+      c == '_' ||
+      c == '-') {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn impact_mbt_skip_package_name(
+  tokens : Array[ApiGateToken],
+  start : Int32,
+  end : Int32,
+) -> Int32? {
+  if start >= end || tokens[start].kind != 0 {
+    return None
+  }
+  let mut j = start + 1
+  while j < end {
+    let text = tokens[j].text
+    if text == "/" {
+      j += 1
+      if j >= end || tokens[j].kind != 0 {
+        return None
+      }
+      j += 1
+    } else if text == "-" {
+      j += 1
+      if j < end &&
+        (tokens[j].kind == 0 || tokens[j].kind == 2) &&
+        impact_mbt_package_chars(tokens[j].text) {
+        j += 1
+      }
+    } else {
+      break
+    }
+  }
+  Some(j)
+}
+
+///|
 /// Read imports from either manifest syntax. Skip comments and metadata
 /// strings; reject malformed/unknown import forms instead of losing edges.
 fn impact_mbt_manifest_imports(
@@ -223,18 +273,11 @@ fn impact_mbt_manifest_imports(
         j += 1
         if j < end && tokens[j].text == "@" {
           j += 1
-          if j >= end || tokens[j].kind != 0 {
-            return None
-          }
-          j += 1
-          // Qualified aliases such as @encoding/utf8 and @immut/vector
-          // are valid MoonBit package aliases; they do not add imports.
-          while j < end && tokens[j].text == "/" {
-            j += 1
-            if j >= end || tokens[j].kind != 0 {
-              return None
-            }
-            j += 1
+          // Package names may contain hyphens and digits in later parts,
+          // such as @encoding/utf8 and @fixture-demo/probe.
+          j = match impact_mbt_skip_package_name(tokens, j, end) {
+            Some(next) => next
+            None => return None
           }
         }
         if j < end {
@@ -312,6 +355,20 @@ fn impact_mbt_resolve(
 }
 
 ///|
+/// Dot-only relative paths such as "." and "././" name the module root.
+fn impact_mbt_is_root_path(value : String) -> Bool {
+  if value.has_prefix("/") || value.contains("\\") || value.contains("\u{0}") {
+    return false
+  }
+  for part in value.split("/") {
+    if part != "" && part != "." {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Read the source directory without changing the filesystem package keys.
 /// Invalid/unsupported source values must fall back, never invent import edges.
 fn impact_mbt_source_dir(
@@ -343,7 +400,7 @@ fn impact_mbt_source_dir(
         None => return None
       }
     }
-    if value == "." || value == "" {
+    if impact_mbt_is_root_path(value) {
       return Some(module_dir)
     }
     let dir = normalize_relative(value) catch { _ => return None }
@@ -543,6 +600,19 @@ fn impact_mbt_packages(
     }
   }
   (packages, issues)
+}
+
+///|
+/// MoonBit builds use `_build` and `.mooncakes` for generated or fetched
+/// content. The heavier JS defaults such as `coverage`, `dist` and `target`
+/// are real MoonBit package names (moonbitlang/core has a `coverage`
+/// package), so they must stay part of the inventory.
+fn impact_moonbit_skip_dir(name : String) -> Bool {
+  name == ".git" ||
+  name == "node_modules" ||
+  name == ".pnpm-store" ||
+  name == "_build" ||
+  name == ".mooncakes"
 }
 
 ///|

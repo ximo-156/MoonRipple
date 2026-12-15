@@ -288,3 +288,97 @@ test "workspace membership changes always request full regression" {
   assert_eq(plan.strategy, "full")
   assert_true(plan.reasons.contains("global-input-changed: moon.work"))
 }
+
+///|
+test "root-like module source paths map to the module root" {
+  for
+    descriptor in [
+      ("moon.mod", "name = \"demo/mod\"\nsource = \"./\"\n"),
+      ("moon.mod", "name = \"demo/mod\"\nsource = \"././\"\n"),
+      ("moon.mod.json", "{\"name\":\"demo/mod\",\"source\":\"./\"}"),
+    ] {
+    let sources = [
+      descriptor,
+      ("moon.pkg", ""),
+      ("lib.mbt", "pub fn value() -> Int { 1 }\ntest { assert_eq(value(), 1) }"),
+    ]
+    let plan = impact_moonbit_plan_from(
+      "/fixture",
+      sources.map(pair => pair.0),
+      sources,
+      ["lib.mbt"],
+      "explicit",
+      [],
+    )
+    assert_eq(plan.strategy, "related")
+    assert_eq(plan.tests, [""])
+    assert_true(plan.issues.is_empty())
+  }
+}
+
+///|
+test "workspace root members accept dot-only paths" {
+  let sources = [
+    ("moon.work", "members = [\"././\"]\n"),
+    ("moon.mod", "name = \"fixture/work\""),
+    ("moon.pkg", ""),
+    ("lib.mbt", "pub fn value() -> Int { 1 }\ntest { assert_eq(value(), 1) }"),
+  ]
+  let plan = impact_moonbit_plan_from(
+    "/fixture",
+    sources.map(pair => pair.0),
+    sources,
+    ["lib.mbt"],
+    "explicit",
+    [],
+  )
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.tests, [""])
+  assert_true(plan.issues.is_empty())
+}
+
+///|
+test "moonbit filesystem planning keeps packages named like JS noise dirs" {
+  let dir = "tmp_impact_coverage_pkg"
+  let cleanup = () => {
+    @fs.remove_file("\{dir}/coverage/lib.mbt") catch {
+      _ => ()
+    }
+    @fs.remove_file("\{dir}/coverage/moon.pkg") catch {
+      _ => ()
+    }
+    @fs.remove_file("\{dir}/moon.mod") catch {
+      _ => ()
+    }
+    @fs.remove_dir("\{dir}/coverage") catch {
+      _ => ()
+    }
+    @fs.remove_dir(dir) catch {
+      _ => ()
+    }
+  }
+  cleanup()
+  @fs.create_dir(dir) catch {
+    _ => ()
+  }
+  @fs.create_dir("\{dir}/coverage") catch {
+    _ => ()
+  }
+  @fs.write_string_to_file("\{dir}/moon.mod", "name = \"demo/mod\"\n") catch {
+    _ => ()
+  }
+  @fs.write_string_to_file("\{dir}/coverage/moon.pkg", "") catch {
+    _ => ()
+  }
+  @fs.write_string_to_file(
+    "\{dir}/coverage/lib.mbt",
+    "pub fn value() -> Int { 1 }\ntest { assert_eq(value(), 1) }\n",
+  ) catch {
+    _ => ()
+  }
+  let plan = impact_moonbit_plan(dir, ["coverage/lib.mbt"], "explicit", [])
+  cleanup()
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.inventory, ["coverage"])
+  assert_eq(plan.tests, ["coverage"])
+}

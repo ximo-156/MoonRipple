@@ -12,7 +12,7 @@ fn moonbit_call_tokens(code : String) -> Array[MoonbitCallToken] {
   let mut i = 0
   while i < chars.length() {
     let c = chars[i]
-    if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+    if moonbit_is_whitespace(c) {
       i += 1
       continue
     }
@@ -82,7 +82,7 @@ fn moonbit_function_names(tokens : Array[MoonbitCallToken]) -> Set[Int32] {
       if text == "{" || text == "}" || text == "=" || text == ";" {
         break
       }
-      if text != "::" && text != "." && text != "@" {
+      if text != "::" && text != "." && text != "@" && text != "&" {
         let chars = text.to_array()
         if chars.is_empty() || !moonbit_is_ident_start(chars[0]) {
           break
@@ -126,7 +126,9 @@ fn moonbit_test_spans(declarations : String) -> Array[Bool] {
     }
     if c == '\n' {
       prefix = true
-    } else if c != ' ' && c != '\t' && c != '\r' {
+    } else if c == ';' && depth == 0 {
+      prefix = true
+    } else if !moonbit_is_whitespace(c) {
       prefix = false
     }
   }
@@ -221,18 +223,18 @@ fn moonbit_todo_findings(
   for idx in 0..<comment_lines.length() {
     let comment = comment_lines[idx]
     let line = idx + 1
-    let trimmed = comment.trim().to_owned()
+    let trimmed = moonbit_trim(comment)
     let text = if trimmed.has_prefix("//") {
       let chars = trimmed.to_array()
       let mut start = 0
       while start < chars.length() && chars[start] == '/' {
         start += 1
       }
-      String::from_array(chars[start:]).trim().to_owned()
+      moonbit_trim(String::from_array(chars[start:]))
     } else if trimmed.has_prefix("/*") {
-      trimmed[2:].trim().to_owned()
+      moonbit_trim(trimmed[2:])
     } else if trimmed.has_prefix("*") {
-      trimmed[1:].trim().to_owned()
+      moonbit_trim(trimmed[1:])
     } else {
       ""
     }
@@ -249,7 +251,7 @@ fn moonbit_todo_findings(
       ) {
       let colchars = comment.to_array()
       let mut start = 0
-      while start < colchars.length() && colchars[start] == ' ' {
+      while start < colchars.length() && moonbit_is_whitespace(colchars[start]) {
         start += 1
       }
       if offset + start < tests.length() && !tests[offset + start] {

@@ -84,6 +84,70 @@ pub fn tokenize(src : String) -> Array[Token] {
   }
   while i < n {
     let c = chars[i]
+    // ---- template body ------------------------------------------------
+    // Must run before whitespace/comments/line breaks: raw template text may
+    // begin with spaces or `//`, and those are text, not JS trivia.
+    if !frames.is_empty() && frames[frames.length() - 1] == -1 {
+      if c == '$' && i + 1 < n && chars[i + 1] == '{' {
+        tokens.push({
+          kind: TokenKind::InterpOpen,
+          text: "${",
+          line,
+          column: col,
+        })
+        i += 2
+        col += 2
+        frames[frames.length() - 1] = 0
+        regex_ok = true
+        word = ""
+        continue
+      }
+      if c == backtick() {
+        tokens.push({ kind: TokenKind::Backtick, text: "`", line, column: col, })
+        i += 1
+        col += 1
+        ignore(frames.pop())
+        regex_ok = false
+        word = ""
+        continue
+      }
+      // Raw template text: consume until the next delimiter, remembering
+      // backslash escapes so `\${` does not open an interpolation.
+      let start = i
+      let start_line = line
+      let start_col = col
+      let mut escaped = false
+      while i < n {
+        let t = chars[i]
+        if escaped {
+          escaped = false
+        } else if t == '\\' {
+          escaped = true
+        } else if t == backtick() ||
+          (t == '$' && i + 1 < n && chars[i + 1] == '{') {
+          break
+        }
+        if is_line_break(t) {
+          if t == '\r' && i + 1 < n && chars[i + 1] == '\n' {
+            i += 1
+          }
+          line += 1
+          col = 1
+        } else {
+          col += 1
+        }
+        i += 1
+      }
+      if i > start {
+        tokens.push({
+          kind: TokenKind::TemplateText,
+          text: String::from_array(chars[start:i]),
+          line: start_line,
+          column: start_col,
+        })
+      }
+      continue
+    }
     // ---- line breaks ------------------------------------------------
     if is_line_break(c) {
       // CRLF is one break, not two.
@@ -130,65 +194,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         }
       }
       // Comments do not change regex context: `x /* c */ /re/` still divides.
-      continue
-    }
-    // ---- template body ------------------------------------------------
-    if !frames.is_empty() && frames[frames.length() - 1] == -1 {
-      if c == '$' && i + 1 < n && chars[i + 1] == '{' {
-        tokens.push({
-          kind: TokenKind::InterpOpen,
-          text: "${",
-          line,
-          column: col,
-        })
-        i += 2
-        col += 2
-        frames[frames.length() - 1] = 0
-        regex_ok = true
-        word = ""
-        continue
-      }
-      if c == backtick() {
-        tokens.push({ kind: TokenKind::Backtick, text: "`", line, column: col, })
-        i += 1
-        col += 1
-        ignore(frames.pop())
-        regex_ok = false
-        word = ""
-        continue
-      }
-      // Raw template text: consume until the next delimiter, remembering
-      // backslash escapes so `\${` does not open an interpolation.
-      let start = i
-      let start_line = line
-      let start_col = col
-      let mut escaped = false
-      while i < n {
-        let t = chars[i]
-        if escaped {
-          escaped = false
-        } else if t == '\\' {
-          escaped = true
-        } else if t == backtick() ||
-          (t == '$' && i + 1 < n && chars[i + 1] == '{') {
-          break
-        }
-        if is_line_break(t) {
-          line += 1
-          col = 1
-        } else {
-          col += 1
-        }
-        i += 1
-      }
-      if i > start {
-        tokens.push({
-          kind: TokenKind::TemplateText,
-          text: String::from_array(chars[start:i]),
-          line: start_line,
-          column: start_col,
-        })
-      }
       continue
     }
     // ---- backtick: enter a template body -------------------------------
