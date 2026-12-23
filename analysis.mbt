@@ -88,7 +88,7 @@ fn build_index_from_models(
       None => parse_source_for(rel, source)
     }
     files.push({ rel, source, model, snippets: Map([]), })
-    paths.add(rel)
+    paths.insert(rel)
   }
   // A longer prefix is more specific, so it must be tried first.
   let ordered = aliases.copy()
@@ -377,7 +377,7 @@ fn check_duplicate_imports(
   file : ProjectFile,
   findings : Array[Finding],
 ) -> Unit {
-  let counts : Map[String, Int32] = Map::new()
+  let counts : Map[String, Int32] = Map([])
   for spec in file.model.imports {
     let src = spec_source(spec)
     if src == "" {
@@ -435,7 +435,7 @@ fn check_unresolved(
 fn build_edges(
   index : ProjectIndex,
 ) -> Map[String, Array[(String, Int32, Int32)]] {
-  let edges : Map[String, Array[(String, Int32, Int32)]] = Map::new()
+  let edges : Map[String, Array[(String, Int32, Int32)]] = Map([])
   for file in index.files {
     let list : Array[(String, Int32, Int32)] = []
     for spec in file.model.imports {
@@ -464,7 +464,7 @@ fn reaches(
     return true
   }
   let visited : Set[String] = Set::from_iter([].iter())
-  visited.add(from)
+  visited.insert(from)
   let queue : Array[String] = [from]
   let mut head = 0
   while head < queue.length() {
@@ -476,7 +476,7 @@ fn reaches(
         return true
       }
       if !visited.contains(next) {
-        visited.add(next)
+        visited.insert(next)
         queue.push(next)
       }
     }
@@ -588,7 +588,7 @@ fn check_require_imports(
 fn build_export_usage(
   index : ProjectIndex,
 ) -> (Map[String, Set[String]], Set[String]) {
-  let usage : Map[String, Set[String]] = Map::new()
+  let usage : Map[String, Set[String]] = Map([])
   let namespace_used : Set[String] = Set::from_iter([].iter())
   for file in index.files {
     for spec in file.model.imports {
@@ -600,10 +600,10 @@ fn build_export_usage(
         Some(target) =>
           for name in spec.names {
             if name.imported == "*" {
-              namespace_used.add(target)
+              namespace_used.insert(target)
             } else {
               let cur = usage.get(target).unwrap_or(Set::from_iter([].iter()))
-              cur.add(name.imported)
+              cur.insert(name.imported)
               usage.set(target, cur)
             }
           }

@@ -83,8 +83,8 @@ priv struct PackagePolicyCompiledRule {
 
 ///|
 priv struct PackagePolicyNode {
-  module : String
-  package : String
+  module_name : String
+  package_name : String
 }
 
 ///|
@@ -92,7 +92,7 @@ priv struct PackagePolicyEdge {
   from : Int32
   to : Int32
   kind : String
-  alias : String
+  import_alias : String
 }
 
 ///|
@@ -197,7 +197,7 @@ fn package_policy_string_list(
       _ => raise ConfigError("\{label}[\{index}] must be a string")
     }
     if !seen.contains(text) {
-      seen.add(text)
+      seen.insert(text)
       result.push(text)
     }
   }
@@ -326,7 +326,7 @@ fn package_policy_compile_rules(
     if ids.contains(rule.id) {
       raise ConfigError("duplicate package rule id: \{rule.id}")
     }
-    ids.add(rule.id)
+    ids.insert(rule.id)
     compiled.push(package_policy_compile_rule(rule, "package_rules[\{index}]"))
   }
   compiled.sort_by((a, b) => a.rule.id.lexical_compare(b.rule.id))
@@ -441,8 +441,8 @@ fn package_policy_parse_node(
     ["module", "version", "source", "rel"],
     label,
   )
-  let module = package_policy_required_string(obj, "module", label)
-  package_policy_literal_path(module, false, "\{label}.module")
+  let module_name = package_policy_required_string(obj, "module", label)
+  package_policy_literal_path(module_name, false, "\{label}.module")
   let version = package_policy_required_string(obj, "version", label)
   package_policy_nonblank(version, "\{label}.version")
   let rel = package_policy_required_string(obj, "rel", label)
@@ -464,8 +464,12 @@ fn package_policy_parse_node(
     kind =>
       raise ConfigError("\{source_label}: unsupported source kind \"\{kind}\"")
   }
-  let package = if rel == "" { module } else { "\{module}/\{rel}" }
-  { module, package, }
+  let package_name = if rel == "" {
+    module_name
+  } else {
+    "\{module_name}/\{rel}"
+  }
+  { module_name, package_name, }
 }
 
 ///|
@@ -484,9 +488,9 @@ fn package_policy_index(
 }
 
 ///|
-fn package_policy_alias_valid(alias : String) -> Bool {
+fn package_policy_alias_valid(import_alias : String) -> Bool {
   let mut first = true
-  for c in alias.iter() {
+  for c in import_alias.iter() {
     let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
     let digit = c >= '0' && c <= '9'
     if !letter && (first || !digit) {
@@ -516,11 +520,15 @@ fn package_policy_compare_edges(
   b : PackagePolicyEdge,
   nodes : Array[PackagePolicyNode],
 ) -> Int32 {
-  let from_order = nodes[a.from].package.lexical_compare(nodes[b.from].package)
+  let from_order = nodes[a.from].package_name.lexical_compare(
+    nodes[b.from].package_name,
+  )
   if from_order != 0 {
     return from_order
   }
-  let to_order = nodes[a.to].package.lexical_compare(nodes[b.to].package)
+  let to_order = nodes[a.to].package_name.lexical_compare(
+    nodes[b.to].package_name,
+  )
   if to_order != 0 {
     return to_order
   }
@@ -528,7 +536,7 @@ fn package_policy_compare_edges(
   if kind_order != 0 {
     return kind_order
   }
-  a.alias.lexical_compare(b.alias)
+  a.import_alias.lexical_compare(b.import_alias)
 }
 
 ///|
@@ -573,12 +581,12 @@ fn package_policy_parse_graph(
   let identities : Set[String] = Set([])
   for (index, value) in node_values.iter2() {
     let node = package_policy_parse_node(value, index)
-    if identities.contains(node.package) {
+    if identities.contains(node.package_name) {
       raise ConfigError(
-        "graph.nodes[\{index}]: duplicate package identity \{node.package}",
+        "graph.nodes[\{index}]: duplicate package identity \{node.package_name}",
       )
     }
-    identities.add(node.package)
+    identities.insert(node.package_name)
     nodes.push(node)
   }
   let root_values = package_policy_required_array(obj, "root", "package graph")
@@ -594,11 +602,13 @@ fn package_policy_parse_graph(
       "graph.root[\{index}]",
     )
     if !seen_roots.contains(root) {
-      seen_roots.add(root)
+      seen_roots.insert(root)
       roots.push(root)
     }
   }
-  roots.sort_by((a, b) => nodes[a].package.lexical_compare(nodes[b].package))
+  roots.sort_by((a, b) => {
+    nodes[a].package_name.lexical_compare(nodes[b].package_name)
+  })
   let edge_values = package_policy_required_array(obj, "edges", "package graph")
   let edges : Array[PackagePolicyEdge] = []
   let seen_edges : Set[String] = Set([])
@@ -620,8 +630,8 @@ fn package_policy_parse_graph(
       nodes.length(),
       "\{label}.to",
     )
-    let alias = package_policy_required_string(edge_obj, "alias", label)
-    if !package_policy_alias_valid(alias) {
+    let import_alias = package_policy_required_string(edge_obj, "alias", label)
+    if !package_policy_alias_valid(import_alias) {
       raise ConfigError("\{label}.alias must be a nonempty ASCII identifier")
     }
     let kinds = package_policy_string_list(
@@ -633,10 +643,10 @@ fn package_policy_parse_graph(
     }
     for graph_kind in kinds {
       let kind = package_policy_graph_kind(graph_kind, "\{label}.kinds")
-      let key = "\{from}\u{0}\{to}\u{0}\{kind}\u{0}\{alias}"
+      let key = "\{from}\u{0}\{to}\u{0}\{kind}\u{0}\{import_alias}"
       if !seen_edges.contains(key) {
-        seen_edges.add(key)
-        edges.push({ from, to, kind, alias, })
+        seen_edges.insert(key)
+        edges.push({ from, to, kind, import_alias, })
       }
     }
   }
@@ -702,11 +712,11 @@ fn package_policy_check_impl(
   let selected : Set[Int32] = Set([])
   for root in graph.roots {
     let origin = graph.nodes[root]
-    if origin.module != "moonbitlang/core" &&
+    if origin.module_name != "moonbitlang/core" &&
       active.any(rule => {
-        rule.from.any(pattern => pattern.matches(origin.package))
+        rule.from.any(pattern => pattern.matches(origin.package_name))
       }) {
-      selected.add(root)
+      selected.insert(root)
     }
   }
   let mut edges_checked = 0
@@ -715,30 +725,30 @@ fn package_policy_check_impl(
     let origin = graph.nodes[edge.from]
     let destination = graph.nodes[edge.to]
     if !roots.contains(edge.from) ||
-      origin.module == "moonbitlang/core" ||
-      destination.module == "moonbitlang/core" {
+      origin.module_name == "moonbitlang/core" ||
+      destination.module_name == "moonbitlang/core" {
       continue
     }
     let mut checked = false
     for rule in active {
       if !rule.rule.kinds.contains(edge.kind) ||
-        !rule.from.any(pattern => pattern.matches(origin.package)) {
+        !rule.from.any(pattern => pattern.matches(origin.package_name)) {
         continue
       }
       checked = true
-      if package_policy_rule_violates(rule, destination.package) {
+      if package_policy_rule_violates(rule, destination.package_name) {
         let details : Map[String, String] = {
-          "from": origin.package,
-          "to": destination.package,
+          "from": origin.package_name,
+          "to": destination.package_name,
           "kind": edge.kind,
           "target": graph.target,
-          "alias": edge.alias,
+          "alias": edge.import_alias,
           "reason": rule.rule.reason,
         }
         issues.push({
           rule_id: rule.rule.id,
           severity: rule.rule.severity,
-          message: "\{origin.package} -> \{destination.package} is not permitted: \{rule.rule.reason}",
+          message: "\{origin.package_name} -> \{destination.package_name} is not permitted: \{rule.rule.reason}",
           details,
         })
       }

@@ -1907,10 +1907,7 @@ class IncrementalTests(FixtureCase):
         self.assertIn("outdated cache", self.text_of(result))
 
     def test_structural_verdict_is_reused_when_nothing_changed(self):
-        # `no_unused_exports` needs dependency context, so the first run reads
-        # the unselected .mts file as context. An unchanged tree reuses the
-        # cached verdict, so no context is read at all — and the report is
-        # byte-identical, snippets included.
+        # 即使命中结构缓存，也要读取未选中的 .mts 依赖来核对内容。
         self.write_config(rules=[], structural_rules=[
             {"id": "imports/no-unused-exports", "severity": "error",
              "message": "dead export", "extensions": [".ts"],
@@ -1927,10 +1924,9 @@ class IncrementalTests(FixtureCase):
         second = self.invoke("--incremental", "--format", "json")
         self.assert_exit(second, 1)
         second_doc = json.loads(self.output(second))
-        self.assertEqual(second_doc["scan"]["context_files_scanned"], 0)
+        self.assertEqual(second_doc["scan"]["context_files_scanned"], 1)
         # Identical findings, snippets included: the cached snippets are
-        # re-derived from the scanned sources. (The context counter differs by
-        # design — the reused run read nothing.)
+        # re-derived from the scanned sources.
         self.assertEqual(first_doc["findings"], second_doc["findings"])
         self.assertEqual(first_doc["counts"], second_doc["counts"])
         # Editing a file invalidates the verdict: the new export is reported.

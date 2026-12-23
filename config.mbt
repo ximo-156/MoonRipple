@@ -166,7 +166,7 @@ fn check_duplicate_ids(
     if seen_rule.contains(rule.id) {
       return Some("duplicate rule id: \{rule.id}")
     }
-    seen_rule.add(rule.id)
+    seen_rule.insert(rule.id)
   }
   let seen_file : Set[String] = Set([])
   for fr in file_rules {
@@ -176,7 +176,7 @@ fn check_duplicate_ids(
     if seen_file.contains(fr.id) {
       return Some("duplicate file_rule id: \{fr.id}")
     }
-    seen_file.add(fr.id)
+    seen_file.insert(fr.id)
   }
   let seen_structural : Set[String] = Set([])
   for sr in structural_rules {
@@ -186,7 +186,7 @@ fn check_duplicate_ids(
     if seen_structural.contains(sr.id) {
       return Some("duplicate structural_rule id: \{sr.id}")
     }
-    seen_structural.add(sr.id)
+    seen_structural.insert(sr.id)
   }
   None
 }
@@ -289,7 +289,7 @@ fn parse_config_with_extends_impl(
     // not the top-level config's directory.
     let ext_dir = parent_dir_of(full_path)
     let ext_visited = clone_set(visited)
-    ext_visited.add(canonical)
+    ext_visited.insert(canonical)
     let ext_config = match
       parse_config_with_extends_impl(ext_src, ext_dir, ext_visited) {
       Ok(c) => c
@@ -366,13 +366,13 @@ fn parse_config_with_extends_impl(
   let merged_rules : Array[Rule] = []
   for r in current_rules {
     if !seen.contains(r.id) {
-      seen.add(r.id)
+      seen.insert(r.id)
       merged_rules.push(r)
     }
   }
   for r in base_rules {
     if !seen.contains(r.id) {
-      seen.add(r.id)
+      seen.insert(r.id)
       merged_rules.push(r)
     }
   }
@@ -380,13 +380,13 @@ fn parse_config_with_extends_impl(
   let merged_file_rules : Array[FileRule] = []
   for fr in current_file_rules {
     if !seen_fr.contains(fr.id) {
-      seen_fr.add(fr.id)
+      seen_fr.insert(fr.id)
       merged_file_rules.push(fr)
     }
   }
   for fr in base_file_rules {
     if !seen_fr.contains(fr.id) {
-      seen_fr.add(fr.id)
+      seen_fr.insert(fr.id)
       merged_file_rules.push(fr)
     }
   }
@@ -394,13 +394,13 @@ fn parse_config_with_extends_impl(
   let merged_structural_rules : Array[StructuralRule] = []
   for sr in current_structural_rules {
     if !seen_sr.contains(sr.id) {
-      seen_sr.add(sr.id)
+      seen_sr.insert(sr.id)
       merged_structural_rules.push(sr)
     }
   }
   for sr in base_structural_rules {
     if !seen_sr.contains(sr.id) {
-      seen_sr.add(sr.id)
+      seen_sr.insert(sr.id)
       merged_structural_rules.push(sr)
     }
   }
@@ -412,14 +412,14 @@ fn parse_config_with_extends_impl(
   for pair in current_aliases {
     let (prefix, _) = pair
     if !seen_alias.contains(prefix) {
-      seen_alias.add(prefix)
+      seen_alias.insert(prefix)
       merged_aliases.push(pair)
     }
   }
   for pair in base_aliases {
     let (prefix, _) = pair
     if !seen_alias.contains(prefix) {
-      seen_alias.add(prefix)
+      seen_alias.insert(prefix)
       merged_aliases.push(pair)
     }
   }
@@ -456,7 +456,7 @@ fn base_name(path : String) -> String {
 fn clone_set(s : Set[String]) -> Set[String] {
   let out : Set[String] = Set([])
   for item in s {
-    out.add(item)
+    out.insert(item)
   }
   out
 }
@@ -1034,21 +1034,21 @@ pub fn collect_extensions(
   let exts : Array[String] = []
   for rule in rules {
     for e in rule.extensions {
-      if not(exts.contains(e)) {
+      if !exts.contains(e) {
         exts.push(e)
       }
     }
   }
   for fr in file_rules {
     for e in fr.extensions {
-      if not(exts.contains(e)) {
+      if !exts.contains(e) {
         exts.push(e)
       }
     }
   }
   for sr in structural_rules {
     for e in sr.extensions {
-      if not(exts.contains(e)) {
+      if !exts.contains(e) {
         exts.push(e)
       }
     }
@@ -1088,30 +1088,7 @@ fn get_bool_field(
 }
 
 ///|
-/// Read a string-array field from a JSON object, or `None` if absent / invalid.
-fn get_str_array(obj : Map[String, Json], key : String) -> Array[String]? {
-  let v = match obj.get(key) {
-    Some(v) => v
-    None => return None
-  }
-  let arr = match v.as_array() {
-    Some(a) => a
-    None => return None
-  }
-  let out : Array[String] = []
-  for item in arr {
-    match item.as_string() {
-      Some(s) => out.push(s)
-      None => return None
-    }
-  }
-  Some(out)
-}
-
-///|
-/// Read a string-array field that must be either absent or an array of
-/// strings. Unlike `get_str_array` this distinguishes "absent" from
-/// "present but malformed", so scope lists report a precise error.
+/// 字段缺失时返回空数组；字段存在但不是字符串数组时报告配置错误。
 fn get_str_array_field(
   obj : Map[String, Json],
   key : String,

@@ -47,7 +47,7 @@ pub fn Baseline::load(src : String) -> Baseline {
   }
   for item in arr {
     match item.as_string() {
-      Some(s) => hashes.add(s)
+      Some(s) => hashes.insert(s)
       None => ()
     }
   }
@@ -99,7 +99,7 @@ pub fn Baseline::parse(src : String) -> Baseline raise {
           .all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
           raise Failure("baseline hashes must be 16 lowercase hex characters")
         }
-        hashes.add(hash)
+        hashes.insert(hash)
       }
       _ => raise Failure("baseline entries must be hash strings")
     }

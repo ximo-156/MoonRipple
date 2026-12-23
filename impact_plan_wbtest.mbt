@@ -262,6 +262,138 @@ test "impact ambiguous extensions never yield a confident selective plan" {
 }
 
 ///|
+fn impact_vue_fixture_plan(
+  files : Array[(String, String)],
+  changed : String,
+  config~ : ImpactConfig = impact_default_config(),
+) -> ImpactPlan raise {
+  build_impact_plan(
+    "/fixture",
+    files,
+    files.map(pair => pair.0),
+    [changed],
+    config,
+    "explicit",
+    [],
+  )
+}
+
+///|
+test "impact mixed Vue script blocks end line comments at the block boundary" {
+  for ext in ["vue", "uvue"] {
+    let prefix = "<script lang='ts'>export default {}; // 备注</script><script setup lang='ts'>"
+    let files = [
+      ("src/value.ts", "export const value = 1"),
+      (
+        "src/Page.\{ext}",
+        "\{prefix}import { value } from './value.js'</script>",
+      ),
+      ("test/page.test.ts", "import '../src/Page.\{ext}'"),
+      ("test/other.test.ts", ""),
+    ]
+    let plan = impact_vue_fixture_plan(files, "src/value.ts")
+    assert_eq(plan.strategy, "related")
+    assert_eq(plan.tests, ["test/page.test.ts"])
+    assert_eq(plan.traces[0].chain.length(), 2)
+    assert_eq(plan.traces[0].chain[0].line, 1)
+    assert_eq(plan.traces[0].chain[0].column, prefix.to_array().length() + 1)
+  }
+}
+
+///|
+test "impact mixed Vue glob imports use the longest alias instead of a local lookalike" {
+  let files = [
+    ("src/_theme.scss", "$color: red;"),
+    ("src/pages/Home.uvue", "<style lang='scss'>@use '../theme';</style>"),
+    (
+      "src/Shell.vue", "<script setup>const pages = import.meta.glob('@/views/*.uvue')</script>",
+    ),
+    // 同名目录会让错误的相对路径也匹配成功，不能用空匹配回退掩盖漏选。
+    ("src/@/views/Other.uvue", "<template><view/></template>"),
+    ("test/shell.test.ts", "import '../src/Shell.vue'"),
+    ("test/other.test.ts", ""),
+  ]
+  let config = parse_impact_config(
+    (
+      #|{"aliases":{"@":"src","@/views":"src/pages"}}
+    ),
+  )
+  let plan = impact_vue_fixture_plan(files, "src/_theme.scss", config~)
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.tests, ["test/shell.test.ts"])
+  let chain = plan.traces[0].chain
+  assert_eq(chain.length(), 3)
+  assert_eq(chain[1].kind, "glob-import")
+  assert_eq(chain[1].dependency, "src/pages/Home.uvue")
+  assert_eq(chain[1].dependent, "src/Shell.vue")
+  let unknown = impact_vue_fixture_plan(files, "src/_theme.scss")
+  assert_eq(unknown.strategy, "full")
+  assert_true(
+    unknown.issues.any(issue => issue.reason.has_prefix("unresolved-alias")),
+  )
+}
+
+///|
+test "impact mixed Vue typed glob calls select pages or report uncertainty" {
+  for pattern in ["'./pages/*.vue'", "pattern"] {
+    let files = [
+      ("src/pages/Home.vue", "<template><main/></template>"),
+      (
+        "src/router.ts",
+        "type Page = unknown; const routes = import.meta.glob<Page>(\{pattern})",
+      ),
+      ("test/router.test.ts", "import '../src/router'"),
+      ("test/other.test.ts", ""),
+    ]
+    let plan = impact_vue_fixture_plan(files, "src/pages/Home.vue")
+    if pattern == "pattern" {
+      assert_eq(plan.strategy, "full")
+      assert_true(
+        plan.issues.any(issue => {
+          issue.reason.contains("dynamic import.meta.glob")
+        }),
+      )
+    } else {
+      assert_eq(plan.strategy, "related")
+      assert_eq(plan.tests, ["test/router.test.ts"])
+      assert_eq(plan.traces[0].chain[0].kind, "glob-import")
+    }
+  }
+}
+
+///|
+test "impact mixed Vue explicit JS imports do not hide competing TS sources" {
+  let config = parse_impact_config(
+    (
+      #|{"aliases":{"@":"src"}}
+    ),
+  )
+  for (js, ts) in [("js", "ts"), ("mjs", "mts"), ("cjs", "cts")] {
+    let files = [
+      ("src/value.\{ts}", "export const value = 1"),
+      (
+        "src/Page.vue",
+        "<script setup lang='ts'>import { value } from '@/value.\{js}'</script>",
+      ),
+      ("test/page.test.ts", "import '../src/Page.vue'"),
+      ("test/other.test.ts", ""),
+    ]
+    let unique = impact_vue_fixture_plan(files, "src/value.\{ts}", config~)
+    assert_eq(unique.strategy, "related")
+    assert_eq(unique.tests, ["test/page.test.ts"])
+    files.push(("src/value.\{js}", "export const value = 2"))
+    let ambiguous = impact_vue_fixture_plan(files, "src/value.\{ts}", config~)
+    assert_eq(ambiguous.strategy, "full")
+    assert_eq(ambiguous.tests, ambiguous.inventory)
+    assert_true(
+      ambiguous.issues.any(issue => {
+        issue.reason == "ambiguous-input: @/value.\{js}"
+      }),
+    )
+  }
+}
+
+///|
 test "impact cycles terminate and evidence is the shortest known chain" {
   let files : Array[(String, String)] = [
     ("src/a.ts", "import './b';\n"),
@@ -314,11 +446,11 @@ test "impact missing inventory and read failures block execution" {
 ///|
 test "impact report escapes HTML and is a plan rather than a test verdict" {
   let plan = impact_fixture_plan(["src/value.ts"], impact_default_config())
-  let unsafe = ImpactPlan::{
+  let unsafe_plan = ImpactPlan::{
     ..plan,
     root: "</title><script>alert('x')</script>",
   }
-  let html = render_impact_html(unsafe)
+  let html = render_impact_html(unsafe_plan)
   assert_false(html.contains("<script>"))
   assert_true(html.contains("&lt;script&gt;"))
   assert_true(html.contains("Content-Security-Policy"))

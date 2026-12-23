@@ -110,7 +110,7 @@ pub fn impact_git_changes(root : String, base : String?) -> Array[String] raise 
   for raw in native_paths(bytes) {
     let path = normalize_relative(raw)
     if !seen.contains(path) {
-      seen.add(path)
+      seen.insert(path)
       paths.push(path)
     }
   }
@@ -178,10 +178,10 @@ pub fn impact_run_moon_test(
     raise Failure("package execution requires a nonempty package selection")
   }
   let paths : Array[String] = []
-  for package in packages {
+  for pkg_path in packages {
     // The module root package is the empty path; the native runner addresses
     // it as the current directory.
-    paths.push(if package == "" { "" } else { normalize_relative(package) })
+    paths.push(if pkg_path == "" { "" } else { normalize_relative(pkg_path) })
   }
   let payload = @utf8.encode(paths.join("\u{0}") + "\u{0}")
   let (_, code) = impact_native_operation(

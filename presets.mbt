@@ -1225,19 +1225,19 @@ pub fn merge_presets(names : Array[String]) -> Result[LintConfig, ConfigError] {
       Some(preset) => {
         for r in preset.rules {
           if !seen.contains(r.id) {
-            seen.add(r.id)
+            seen.insert(r.id)
             rules.push(r)
           }
         }
         for fr in preset.file_rules {
           if !seen.contains(fr.id) {
-            seen.add(fr.id)
+            seen.insert(fr.id)
             file_rules.push(fr)
           }
         }
         for sr in preset.structural_rules {
           if !seen.contains(sr.id) {
-            seen.add(sr.id)
+            seen.insert(sr.id)
             structural_rules.push(sr)
           }
         }

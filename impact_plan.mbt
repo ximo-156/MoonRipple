@@ -85,10 +85,8 @@ fn impact_module_candidates(
   base : String,
   paths : Set[String],
 ) -> Array[String] {
-  if paths.contains(base) {
-    return [base]
-  }
   let candidates : Array[String] = []
+  // 显式 JS 后缀也可能指向同名 TS 源码。两者同时存在时不能只认 JS。
   for
     (suffix, source_ext) in [(".js", ".ts"), (".mjs", ".mts"), (".cjs", ".cts")] {
     if base.has_suffix(suffix) {
@@ -97,6 +95,10 @@ fn impact_module_candidates(
         candidates.push(path)
       }
     }
+  }
+  if paths.contains(base) {
+    candidates.push(base)
+    return candidates
   }
   for
     ext in [
@@ -142,7 +144,7 @@ fn impact_resolve_reference(
     return
   }
   let spec = reference.specifier
-  let base = if reference.kind == "import" {
+  let base = if reference.kind == "import" || reference.kind == "glob-import" {
     if is_relative(spec) {
       impact_join_relative(impact_parent(reference.file), spec)
     } else {
@@ -159,7 +161,9 @@ fn impact_resolve_reference(
           }
           // npm packages are external inputs, governed by package/lockfile
           // changes. Typical unresolved local aliases are never ignored.
-          if spec.has_prefix("@/") ||
+          // 非相对 glob 必须有明确的别名映射，不能猜测为组件旁边的同名目录。
+          if reference.kind == "glob-import" ||
+            spec.has_prefix("@/") ||
             spec.has_prefix("~/") ||
             spec.has_prefix("#") ||
             spec.has_prefix("/") ||
@@ -176,8 +180,7 @@ fn impact_resolve_reference(
     }
   } else if reference.kind == "read-file" ||
     reference.kind == "read-dir-file" ||
-    reference.kind == "exists-file" ||
-    reference.kind == "glob-import" {
+    reference.kind == "exists-file" {
     impact_join_relative(impact_parent(reference.file), spec)
   } else if reference.kind == "read-root" ||
     reference.kind == "read-dir-root" ||
@@ -349,7 +352,7 @@ fn impact_unique_paths(paths : Array[String]) -> Array[String] raise {
   for path in paths {
     let clean = impact_path(path, false)
     if !seen.contains(clean) {
-      seen.add(clean)
+      seen.insert(clean)
       result.push(clean)
     }
   }
@@ -380,7 +383,7 @@ pub fn build_impact_plan(
     let mut prefix = ""
     for j in 0..<(parts.length() - 1) {
       prefix = if prefix == "" { parts[j] } else { prefix + "/" + parts[j] }
-      dirs.add(prefix)
+      dirs.insert(prefix)
     }
   }
   let inventory = membership
@@ -400,7 +403,7 @@ pub fn build_impact_plan(
   let declared : Set[String] = Set([])
   let raw_edges : Array[ImpactEdge] = []
   for edge in config.dependencies {
-    declared.add(edge.dependent)
+    declared.insert(edge.dependent)
     if edge.dependency.contains("*") || edge.dependency.contains("?") {
       let pattern = GlobPattern::new(edge.dependency)
       // Only paths sharing the pattern's literal prefix can match; testing the
@@ -445,7 +448,7 @@ pub fn build_impact_plan(
     if source_paths.contains(rel) {
       raise Failure("moonimpact: duplicate source: " + rel)
     }
-    source_paths.add(rel)
+    source_paths.insert(rel)
     let (references, unsupported) = if impact_style_extension(rel) {
       impact_extract_style_references(
         rel,
@@ -529,7 +532,7 @@ pub fn build_impact_plan(
   for edge in raw_edges {
     let key = impact_edge_key(edge)
     if !edge_keys.contains(key) {
-      edge_keys.add(key)
+      edge_keys.insert(key)
       edges.push(edge)
       let outgoing = reverse.get(edge.dependency).unwrap_or([])
       outgoing.push(edge)
@@ -609,7 +612,7 @@ pub fn build_impact_plan(
   for issue in issues {
     let key = "\{issue.file}\u{0}\{issue.line}\u{0}\{issue.reason}"
     if !issue_keys.contains(key) {
-      issue_keys.add(key)
+      issue_keys.insert(key)
       unique_issues.push(issue)
     }
   }

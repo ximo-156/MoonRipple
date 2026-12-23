@@ -23,7 +23,7 @@ pub fn render_sarif(result : LintResult, scan : ScanInfo) -> String {
 
 ///|
 /// Build the `runs` array entry.
-fn run_json(result : LintResult, scan : ScanInfo) -> Json {
+fn run_json(result : LintResult, _scan : ScanInfo) -> Json {
   let obj : Map[String, Json] = Map([])
   let tool : Map[String, Json] = Map([])
   let driver : Map[String, Json] = Map([])
@@ -38,7 +38,7 @@ fn run_json(result : LintResult, scan : ScanInfo) -> Json {
   let seen : Set[String] = Set([])
   for f in result.findings {
     if !seen.contains(f.rule_id) {
-      seen.add(f.rule_id)
+      seen.insert(f.rule_id)
       rule_ids.push(f.rule_id)
     }
   }

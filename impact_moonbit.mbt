@@ -96,9 +96,8 @@ fn impact_mbt_module_of(
 }
 
 ///|
-/// Read one top-level string assignment using the same literal decoding as
-/// import paths. Comments, nested values and duplicate assignments cannot
-/// invent a module name or source directory.
+/// 读取顶层字符串赋值，以及 moon.mod 中等价的 options(source: "…")。
+/// 同名字段重复出现时不猜测优先级，由调用方保守回退。
 fn impact_mbt_text_string(
   source : String,
   key : String,
@@ -110,16 +109,44 @@ fn impact_mbt_text_string(
   }
   let mut value = default_value
   let mut found = false
+  let mut options_end = -1
   let mut i = 0
   while i < tokens.length() {
-    if tokens[i].kind == 0 && tokens[i].text == key {
-      if found || i + 2 >= tokens.length() || tokens[i + 1].text != "=" {
+    let in_options = i < options_end
+    if !in_options &&
+      key == "source" &&
+      tokens[i].text == "options" &&
+      i + 1 < tokens.length() &&
+      tokens[i + 1].text == "(" {
+      options_end = tokens[i + 1].mate
+      i += 2
+      continue
+    }
+    // 只认参数起始处的键，跳过其他选项的字符串值和嵌套对象。
+    let matches = if in_options &&
+      tokens[i - 1].text != "(" &&
+      tokens[i - 1].text != "," {
+      false
+    } else if in_options && tokens[i].kind == 1 {
+      let name = @json.parse(tokens[i].text) catch { _ => return None }
+      name is Json::String(text) && text == key
+    } else {
+      tokens[i].kind == 0 && tokens[i].text == key
+    }
+    if matches {
+      let end = if in_options { options_end } else { tokens.length() }
+      let separator = if in_options { ":" } else { "=" }
+      if found || i + 2 >= end || tokens[i + 1].text != separator {
         return None
       }
       let parsed = @json.parse(tokens[i + 2].text) catch { _ => return None }
-      // MoonBit descriptor assignments are line-oriented. Reject a value with
-      // trailing tokens instead of silently accepting a malformed manifest.
-      if i + 3 < tokens.length() && tokens[i + 3].line == tokens[i + 2].line {
+      // 选项以逗号或右括号分隔，顶层赋值则在行尾结束。
+      if i + 3 < end &&
+        (if in_options {
+          tokens[i + 3].text != ","
+        } else {
+          tokens[i + 3].line == tokens[i + 2].line
+        }) {
         return None
       }
       value = match parsed {
@@ -267,7 +294,7 @@ fn impact_mbt_manifest_imports(
           _ => return None
         }
         if !seen.contains(spec) {
-          seen.add(spec)
+          seen.insert(spec)
           specs.push(spec)
         }
         j += 1
@@ -327,7 +354,7 @@ fn impact_mbt_json_imports(source : String, keyword : String) -> Array[String]? 
       return None
     }
     if !seen.contains(path) {
-      seen.add(path)
+      seen.insert(path)
       specs.push(path)
     }
   }
@@ -540,7 +567,7 @@ fn impact_mbt_packages(
         ) {
         Some(target) =>
           if !seen_imports.contains(target) {
-            seen_imports.add(target)
+            seen_imports.insert(target)
             resolved.push(target)
           }
         None => ()
@@ -556,7 +583,7 @@ fn impact_mbt_packages(
         ) {
         Some(target) =>
           if !seen_test_imports.contains(target) {
-            seen_test_imports.add(target)
+            seen_test_imports.insert(target)
             resolved_tests.push(target)
           }
         None => ()
@@ -573,7 +600,7 @@ fn impact_mbt_packages(
   // ownership and prevents nested packages' tests inflating parent inventory.
   let package_paths : Set[String] = Set([])
   for item in packages {
-    package_paths.add(item.path)
+    package_paths.insert(item.path)
   }
   let tests_by_package : Set[String] = Set([])
   for path in membership.iter() {
@@ -585,7 +612,7 @@ fn impact_mbt_packages(
       path.has_suffix("_wbtest.mbt") ||
       inline_tests {
       match impact_mbt_owner_in_module(path, package_paths, modules) {
-        Some(owner) => tests_by_package.add(owner)
+        Some(owner) => tests_by_package.insert(owner)
         None => ()
       }
     }
@@ -773,7 +800,7 @@ fn impact_moonbit_plan_from(
   normalized : Array[String],
   input : String,
   observations : Array[ImpactIssue],
-) -> ImpactPlan raise {
+) -> ImpactPlan {
   let membership = Set::from_iter(membership_paths.iter())
   let issues = observations.copy()
   let modules = impact_mbt_modules(sources)
@@ -797,24 +824,24 @@ fn impact_moonbit_plan_from(
   }
   // Inventory: packages that contain tests.
   let inventory : Array[String] = []
-  for package in packages {
-    if package.has_tests && !inventory.contains(package.path) {
-      inventory.push(package.path)
+  for pkg in packages {
+    if pkg.has_tests && !inventory.contains(pkg.path) {
+      inventory.push(pkg.path)
     }
   }
   inventory.sort_by(impact_path_order)
   // Reverse edges over intra-module imports. Test-only imports matter too:
   // a whitebox test can observe a package the library never imports.
   let reverse : Map[String, Array[ImpactMbtEdge]] = Map([])
-  for package in packages {
-    for target in package.imports {
+  for pkg in packages {
+    for target in pkg.imports {
       let outgoing = reverse.get(target).unwrap_or([])
-      outgoing.push({ dependency: package.path, kind: "imports", })
+      outgoing.push({ dependency: pkg.path, kind: "imports", })
       reverse.set(target, outgoing)
     }
-    for target in package.test_imports {
+    for target in pkg.test_imports {
       let outgoing = reverse.get(target).unwrap_or([])
-      outgoing.push({ dependency: package.path, kind: "test-imports", })
+      outgoing.push({ dependency: pkg.path, kind: "test-imports", })
       reverse.set(target, outgoing)
     }
   }
@@ -825,9 +852,9 @@ fn impact_moonbit_plan_from(
   let package_paths : Set[String] = Set([])
   let test_packages : Set[String] = Set([])
   for item in packages {
-    package_paths.add(item.path)
+    package_paths.insert(item.path)
     if item.has_tests {
-      test_packages.add(item.path)
+      test_packages.insert(item.path)
     }
   }
   for path in normalized {
@@ -863,14 +890,14 @@ fn impact_moonbit_plan_from(
   }
   let mut head = 0
   while head < queue.length() {
-    let package = queue[head]
+    let pkg_path = queue[head]
     head += 1
-    for edge in reverse.get(package).unwrap_or([]) {
+    for edge in reverse.get(pkg_path).unwrap_or([]) {
       let dependent = edge.dependency
       let kind = edge.kind
       if !origins.contains(dependent) {
-        origins.set(dependent, origins.get(package).unwrap_or(package))
-        parent.set(dependent, { dependency: package, kind, })
+        origins.set(dependent, origins.get(pkg_path).unwrap_or(pkg_path))
+        parent.set(dependent, { dependency: pkg_path, kind, })
         queue.push(dependent)
       }
     }
@@ -879,15 +906,15 @@ fn impact_moonbit_plan_from(
   affected.sort_by(impact_path_order)
   let traces : Array[ImpactTrace] = []
   let selected : Array[String] = []
-  for package in affected {
-    if !test_packages.contains(package) {
+  for pkg_path in affected {
+    if !test_packages.contains(pkg_path) {
       continue
     }
-    selected.push(package)
+    selected.push(pkg_path)
     // Walk parents back to the owning package, then start the chain at the
     // changed file that reached it.
     let backwards : Array[ImpactEdge] = []
-    let mut current = package
+    let mut current = pkg_path
     while true {
       match parent.get(current) {
         Some(edge) => {
@@ -905,7 +932,7 @@ fn impact_moonbit_plan_from(
         None => break
       }
     }
-    let origin_file = origins.get(package).unwrap_or("")
+    let origin_file = origins.get(pkg_path).unwrap_or("")
     let chain : Array[ImpactEdge] = []
     if backwards.length() > 0 {
       chain.push({
@@ -918,7 +945,7 @@ fn impact_moonbit_plan_from(
     } else if origin_file != "" {
       chain.push({
         dependency: origin_file,
-        dependent: package,
+        dependent: pkg_path,
         kind: "owns",
         line: 0,
         column: 0,
@@ -927,14 +954,14 @@ fn impact_moonbit_plan_from(
     for i = backwards.length() - 1; i >= 0; i = i - 1 {
       chain.push(backwards[i])
     }
-    traces.push({ test_file: package, changed: origin_file, chain, })
+    traces.push({ test_file: pkg_path, changed: origin_file, chain, })
   }
   let unique_issues : Array[ImpactIssue] = []
   let issue_keys : Set[String] = Set([])
   for issue in issues {
     let key = "\{issue.file}\u{0}\{issue.line}\u{0}\{issue.reason}"
     if !issue_keys.contains(key) {
-      issue_keys.add(key)
+      issue_keys.insert(key)
       unique_issues.push(issue)
     }
   }

@@ -533,12 +533,11 @@ fn impact_dep_vue_external(
 }
 
 ///|
-/// Preserve every source coordinate, but expose only actual top-level JS/TS
-/// script block bodies to tokenize(). All template prose, HTML comments and
-/// custom block text stay blank.
-fn impact_dep_vue_code(scan : ImpactDepScan, source : String) -> String {
+/// 分块分词，避免前一段脚本的行注释吞掉同一行的下一段脚本。
+/// 合并后的词元保留原文件坐标，便于两个脚本块共享导入绑定。
+fn impact_dep_vue_tokens(scan : ImpactDepScan, source : String) -> Array[Token] {
   let chars = source.to_array()
-  let code = chars.map(c => if is_line_break(c) { c } else { ' ' })
+  let tokens : Array[Token] = []
   let mut i = 0
   let seen : Set[String] = Set([])
   while i < chars.length() {
@@ -602,7 +601,7 @@ fn impact_dep_vue_code(scan : ImpactDepScan, source : String) -> String {
     if tag.name != "style" && seen.contains(block_id) {
       impact_dep_issue(scan, line, "duplicate Vue top-level block: " + block_id)
     }
-    seen.add(block_id)
+    seen.insert(block_id)
     impact_dep_vue_external(scan, chars, tag)
     let language = impact_dep_attr(tag, "lang").unwrap_or("").to_lower()
     let script_supported = ["", "js", "ts", "javascript", "typescript"].contains(
@@ -653,8 +652,26 @@ fn impact_dep_vue_code(scan : ImpactDepScan, source : String) -> String {
     if tag.name == "script" &&
       script_supported &&
       !impact_dep_has_attr(tag, "src") {
-      for index in tag.end..<close.start {
-        code[index] = chars[index]
+      let (body_line, body_column) = impact_dep_position(chars, tag.end)
+      if !tokens.is_empty() {
+        // 不允许两个独立脚本的首尾词元拼成同一个调用或表达式。
+        tokens.push({
+          kind: Punct,
+          text: ";",
+          line: body_line,
+          column: body_column,
+        })
+      }
+      for token in tokenize(String::from_array(chars[tag.end:close.start])) {
+        tokens.push({
+          ..token,
+          line: body_line + token.line - 1,
+          column: if token.line == 1 {
+            body_column + token.column - 1
+          } else {
+            token.column
+          },
+        })
       }
     }
     if tag.name == "style" &&
@@ -688,7 +705,7 @@ fn impact_dep_vue_code(scan : ImpactDepScan, source : String) -> String {
     }
     i = close.end
   }
-  String::from_array(code)
+  tokens
 }
 
 ///|
@@ -862,7 +879,7 @@ fn impact_dep_static_imports(
             "ambiguous duplicate import binding: " + name.local,
           )
         }
-        imported_names.add(name.local)
+        imported_names.insert(name.local)
         if !spec.type_only {
           match impact_dep_import_role(module_name, name.imported) {
             Some(role) => roles.set(name.local, role)
@@ -945,7 +962,7 @@ fn impact_dep_mark_shadow(
   blocked : Set[String],
 ) -> Unit {
   if index >= 0 && index < tokens.length() && roles.contains(tokens[index].text) {
-    blocked.add(tokens[index].text)
+    blocked.insert(tokens[index].text)
     // A string constant unused by readers should not cause unrelated fallback.
     // Its blocked value becomes an issue if a reader actually depends on it.
     if roles.get(tokens[index].text) != Some("path-constant") {
@@ -975,14 +992,14 @@ fn impact_dep_trusted_functions(
   for function in functions {
     let index = function.name_index
     if index >= 0 {
-      definitions.add(index)
+      definitions.insert(index)
       let name = tokens[index].text
       if readers.contains(name) &&
         depths[index] == 0 &&
         function.body_close >= 0 &&
         !declared.contains(name) {
         trusted.push((function.body_open, function.body_close + 1))
-        declared.add(name)
+        declared.insert(name)
       } else {
         impact_dep_mark_shadow(scan, tokens, index, roles, blocked)
       }
@@ -1029,8 +1046,8 @@ fn impact_dep_trusted_functions(
       impact_dep_mark_shadow(scan, tokens, name_index, roles, blocked)
       continue
     }
-    declared.add(name)
-    definitions.add(name_index)
+    declared.insert(name)
+    definitions.insert(name_index)
     trusted.push((arrow + 2, mates[arrow + 2] + 1))
   }
   trusted
@@ -1048,10 +1065,10 @@ fn impact_dep_shadowing(
   blocked : Set[String],
 ) -> Unit {
   if imported_names.contains("require") {
-    blocked.add("require")
+    blocked.insert("require")
   }
   if imported_names.contains("process") {
-    blocked.add("process")
+    blocked.insert("process")
   }
   for i in 0..<tokens.length() {
     if import_mask[i] {
@@ -1356,7 +1373,7 @@ fn impact_read_constants(
     let end = impact_read_expression_end(tokens, mates, start)
     let name = tokens[i + 1].text
     if result.contains(name) {
-      blocked.add(name)
+      blocked.insert(name)
     }
     result.set(name, { name_index: i + 1, start, end, })
   }
@@ -1905,7 +1922,7 @@ fn impact_read_extra_shadow(
         impact_dep_at(tokens, i + 4, "url") &&
         impact_read_write(tokens, i + 5)
       if mutated || !impact_dep_at(tokens, i + 3, ".") {
-        env.blocked.add("import.meta.url")
+        env.blocked.insert("import.meta.url")
         // A cast/read such as (import.meta as any).env does not itself add a
         // file dependency. Keep its base untrusted, but only a real URL/file
         // read that needs the base should force fallback.
@@ -1963,7 +1980,7 @@ fn impact_read_extra_shadow(
       impact_dep_at(tokens, i + 1, ".") &&
       impact_dep_at(tokens, i + 2, "chdir") &&
       impact_dep_at(tokens, i + 3, "(") {
-      env.blocked.add("process")
+      env.blocked.insert("process")
       impact_dep_issue(
         scan,
         token.line,
@@ -1993,7 +2010,7 @@ fn impact_read_extra_shadow(
       }
     } else if ["fs-object", "path-object", "url-object"].contains(role) &&
       allowed.get(token.text) != Some(i) {
-      env.blocked.add(token.text)
+      env.blocked.insert(token.text)
       impact_dep_issue(
         scan,
         token.line,
@@ -2017,7 +2034,7 @@ fn impact_read_extra_shadow(
         end += 2
       }
       if impact_read_write(tokens, end) {
-        env.blocked.add(tokens[i + 2].text)
+        env.blocked.insert(tokens[i + 2].text)
         impact_dep_issue(
           scan,
           tokens[i].line,
@@ -2071,7 +2088,7 @@ fn impact_read_options(env : ImpactReadEnv, start : Int32, end : Int32) -> Bool 
       impact_dep_one_string(tokens, (i + 2, i + 3)) is None {
       return false
     }
-    seen.add(tokens[i].text)
+    seen.insert(tokens[i].text)
     i += 3
     if i < end - 1 {
       if !impact_dep_at(tokens, i, ",") {
@@ -2237,7 +2254,7 @@ fn impact_read_wrapper_candidates(
       ) {
       Some(wrapper) => {
         if result.contains(name) {
-          env.blocked.add(name)
+          env.blocked.insert(name)
         }
         result.set(name, wrapper)
       }
@@ -2295,7 +2312,7 @@ fn impact_read_wrapper_candidates(
     match wrapper {
       Some(wrapper) => {
         if result.contains(name) {
-          env.blocked.add(name)
+          env.blocked.insert(name)
         }
         result.set(name, wrapper)
       }
@@ -2323,7 +2340,7 @@ fn impact_read_wrapper_escapes(
       declaration_start -= 1
     }
     if impact_dep_at(tokens, declaration_start, "export") {
-      env.blocked.add(name)
+      env.blocked.insert(name)
       impact_dep_issue(
         scan,
         tokens[wrapper.name_index].line,
@@ -2340,7 +2357,7 @@ fn impact_read_wrapper_escapes(
       }
       if !impact_dep_at(tokens, i + 1, "(") ||
         (i > 0 && tokens[i - 1].text == "new") {
-        env.blocked.add(name)
+        env.blocked.insert(name)
         impact_dep_issue(
           scan,
           tokens[i].line,
@@ -2366,7 +2383,7 @@ fn impact_read_url_escapes(scan : ImpactDepScan, env : ImpactReadEnv) -> Unit {
         ) =>
         match impact_dep_arguments(env.tokens, env.mates, opening) {
           Some(args) if !args.is_empty() && args[0].1 == args[0].0 + 1 =>
-            allowed.add(args[0].0)
+            allowed.insert(args[0].0)
           _ => ()
         }
       _ => ()
@@ -2390,7 +2407,7 @@ fn impact_read_url_escapes(scan : ImpactDepScan, env : ImpactReadEnv) -> Unit {
           i != binding.name_index &&
           !impact_dep_member(env.tokens, i) &&
           !allowed.contains(i) {
-          env.blocked.add(name)
+          env.blocked.insert(name)
           impact_dep_issue(
             scan,
             env.tokens[i].line,
@@ -2546,12 +2563,11 @@ fn impact_extract_references(
     )
     return (scan.references, scan.issues)
   }
-  let code = if impact_vue_extension(rel) {
-    impact_dep_vue_code(scan, source)
+  let tokens = if impact_vue_extension(rel) {
+    impact_dep_vue_tokens(scan, source)
   } else {
-    source
+    tokenize(source)
   }
-  let tokens = tokenize(code)
   let (mates, depths) = impact_dep_groups(scan, tokens)
   let roles : Map[String, String] = Map([])
   roles.set("require", "loader")
@@ -2571,11 +2587,11 @@ fn impact_extract_references(
     scan, tokens, mates, depths, functions, readers, roles, blocked, definitions,
   )
   if imported_names.contains("__dirname") {
-    blocked.add("__dirname")
+    blocked.insert("__dirname")
   }
   if imported_names.contains("URL") &&
     roles.get("URL") != Some("url-constructor") {
-    blocked.add("URL")
+    blocked.insert("URL")
   }
   let constants = impact_read_constants(
     tokens, mates, depths, import_mask, blocked,
@@ -2630,7 +2646,7 @@ fn impact_extract_references(
     }
     if value is Some(_) {
       roles.set(name, "path-constant")
-      definitions.add(binding.name_index)
+      definitions.insert(binding.name_index)
       allowed.set(name, binding.name_index)
     }
   }
@@ -2639,7 +2655,7 @@ fn impact_extract_references(
   )
   for (name, wrapper) in candidates {
     roles.set(name, "inferred-reader")
-    definitions.add(wrapper.name_index)
+    definitions.insert(wrapper.name_index)
     allowed.set(name, wrapper.name_index)
   }
   impact_dep_shadowing(
@@ -2701,11 +2717,28 @@ fn impact_dep_glob_imports(
       !impact_dep_at(tokens, i + 3, ".") ||
       i + 4 >= tokens.length() ||
       tokens[i + 4].kind != Ident ||
-      !tokens[i + 4].text.has_prefix("glob") ||
-      !impact_dep_at(tokens, i + 5, "(") {
+      !tokens[i + 4].text.has_prefix("glob") {
       continue
     }
-    let args = match impact_dep_arguments(tokens, mates, i + 5) {
+    // 支持 glob<Page>(...)；复杂类型不能安全跳过，必须显式回退。
+    let mut opening = i + 5
+    if impact_dep_at(tokens, opening, "<") {
+      if !impact_dep_at(tokens, opening + 2, ">") ||
+        tokens[opening + 1].kind != Ident ||
+        !impact_dep_at(tokens, opening + 3, "(") {
+        impact_dep_issue(
+          scan,
+          tokens[i].line,
+          "unsupported import.meta.glob type arguments",
+        )
+        continue
+      }
+      opening += 3
+    }
+    if !impact_dep_at(tokens, opening, "(") {
+      continue
+    }
+    let args = match impact_dep_arguments(tokens, mates, opening) {
       Some(args) if !args.is_empty() => args
       _ => {
         impact_dep_issue(

@@ -30,7 +30,6 @@ priv enum MoonbitDeclKind {
 
 ///|
 /// One top-level declaration found in a MoonBit source file.
-#derive(Debug)
 priv struct MoonbitDecl {
   kind : MoonbitDeclKind
   /// The declared name. Empty when the syntax does not expose a simple name
@@ -92,17 +91,6 @@ fn moonbit_trim(text : StringView) -> String {
     end -= 1
   }
   String::from_array(chars[start:end])
-}
-
-///|
-/// Blank comments and string/char literals in place, preserving newlines and
-/// columns so brace depth and line numbers still line up with the raw source.
-///
-/// Block comments are handled even though current MoonBit style uses `//`:
-/// an unrecognised comment opener would otherwise let braces inside it leak
-/// into the depth count.
-fn moonbit_strip(src : String) -> String {
-  moonbit_lex(src).declarations
 }
 
 ///|

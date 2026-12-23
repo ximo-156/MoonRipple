@@ -1,5 +1,4 @@
 ///|
-#derive(Debug)
 priv struct MoonbitCallToken {
   text : String
   offset : Int32
@@ -75,7 +74,7 @@ fn moonbit_function_names(tokens : Array[MoonbitCallToken]) -> Set[Int32] {
       let text = tokens[j].text
       if text == "(" {
         if last >= 0 {
-          names.add(last)
+          names.insert(last)
         }
         break
       }

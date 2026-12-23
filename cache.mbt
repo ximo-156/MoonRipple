@@ -39,7 +39,7 @@ const FINDINGS_VERSION : Int32 = 2
 /// model produced by an older front end cannot outlive the fix. A mismatch
 /// drops the models but keeps the per-file findings, which do not depend on
 /// the parser.
-const MODEL_VERSION : Int32 = 1
+const MODEL_VERSION : Int32 = 2
 
 ///|
 /// One cached file: the digest of its content and the findings the rules
@@ -82,12 +82,8 @@ pub fn structural_key(
 ) -> String {
   let sorted = ids.copy()
   sorted.sort_by((a, b) => a.0.compare(b.0))
-  let parts : Array[String] = [fingerprint]
-  for pair in sorted {
-    let (rel, hash) = pair
-    parts.push("\{rel}|\{hash}")
-  }
-  fnv1a_hex(parts.join("\n"))
+  // 文件名可以包含竖线和换行；每个路径和摘要必须保留独立的字段边界。
+  fnv1a_hex(Json((fingerprint, sorted)).stringify())
 }
 
 ///|
@@ -196,44 +192,69 @@ pub fn config_fingerprint(
   structural_rules : Array[StructuralRule],
   scope : Scope,
 ) -> String {
-  let parts : Array[String] = ["findings|\{FINDINGS_VERSION}"]
-  for r in rules {
-    let unless = match r.unless {
-      None => "-"
-      Some(u) => match_signature(u)
+  // 用有序元组保留字段、数组和规则类别的边界，整份配置只序列化一次。
+  let lines = rules.map(r => {
+    let view = if r.match_comments {
+      "comments"
+    } else if r.match_literals {
+      "literals"
+    } else {
+      "code"
     }
-    parts.push(
-      "rule|\{r.id}|\{r.severity.tag()}|\{r.message}|\{r.extensions.join(",")}|\{match_signature(r.match_)}|\{unless}|\{scope_signature(r.scope)}|\{if r.match_comments { "comments" } else if r.match_literals { "literals" } else { "code" }}",
+    (
+      r.id,
+      r.severity.tag(),
+      r.message,
+      r.extensions,
+      match_signature(r.match_),
+      r.unless.map(match_signature),
+      scope_signature(r.scope),
+      view,
     )
-  }
-  for fr in file_rules {
-    parts.push(
-      "file|\{fr.id}|\{fr.severity.tag()}|\{fr.message}|\{fr.extensions.join(",")}|\{file_check_signature(fr.check)}|\{scope_signature(fr.scope)}",
+  })
+  let files = file_rules.map(r => {
+    (
+      r.id,
+      r.severity.tag(),
+      r.message,
+      r.extensions,
+      file_check_signature(r.check),
+      scope_signature(r.scope),
     )
-  }
-  for sr in structural_rules {
-    parts.push(
-      "struct|\{sr.id}|\{sr.severity.tag()}|\{sr.message}|\{sr.extensions.join(",")}|\{structural_check_signature(sr.check)}|\{scope_signature(sr.scope)}",
+  })
+  let structural = structural_rules.map(r => {
+    (
+      r.id,
+      r.severity.tag(),
+      r.message,
+      r.extensions,
+      structural_check_signature(r.check),
+      scope_signature(r.scope),
     )
-  }
-  parts.push("global|\{scope_signature(scope)}")
-  fnv1a_hex(parts.join("\n"))
+  })
+  let config = (
+    FINDINGS_VERSION,
+    lines,
+    files,
+    structural,
+    scope_signature(scope),
+  )
+  fnv1a_hex(Json(config).stringify())
 }
 
 ///|
-/// Canonical rendering of a line matcher. Combinators render their whole
-/// subtree so any structural change to a nested formula invalidates caches.
-fn match_signature(m : MatchKind) -> String {
+/// 保留匹配器的类型和子树，避免把参数里的逗号当作子节点分隔符。
+fn match_signature(m : MatchKind) -> Json {
   match m {
-    Contains(s) => "contains:\{s}"
-    HasPrefix(s) => "prefix:\{s}"
-    HasSuffix(s) => "suffix:\{s}"
-    Regex(s) => "regex:\{s}"
-    Equals(s) => "equals:\{s}"
-    Word(s) => "word:\{s}"
-    All(subs) => "all:[\{subs.map(s => match_signature(s)).join(",")}]"
-    Any(subs) => "any:[\{subs.map(s => match_signature(s)).join(",")}]"
-    Not(sub) => "not:\{match_signature(sub)}"
+    Contains(s) => Json(("contains", s))
+    HasPrefix(s) => Json(("prefix", s))
+    HasSuffix(s) => Json(("suffix", s))
+    Regex(s) => Json(("regex", s))
+    Equals(s) => Json(("equals", s))
+    Word(s) => Json(("word", s))
+    All(subs) => Json(("all", subs.map(match_signature)))
+    Any(subs) => Json(("any", subs.map(match_signature)))
+    Not(sub) => Json(("not", match_signature(sub)))
   }
 }
 
@@ -297,13 +318,9 @@ fn line_ending_style_tag(s : LineEndingStyle) -> String {
 }
 
 ///|
-/// Canonical rendering of a path scope. Glob patterns render through their
-/// segment list, so two patterns that compile to the same matcher (for
-/// example `a//b` and `a/b`) share one fingerprint.
-fn scope_signature(s : Scope) -> String {
-  let includes = s.includes.map(p => p.segments.join("/"))
-  let excludes = s.excludes.map(p => p.segments.join("/"))
-  "+[\{includes.join(",")}]-[\{excludes.join(",")}]"
+/// 使用编译后的路径段，保留每个模式以及包含、排除列表的边界。
+fn scope_signature(s : Scope) -> Json {
+  Json((s.includes.map(p => p.segments), s.excludes.map(p => p.segments)))
 }
 
 ///|
@@ -386,7 +403,7 @@ fn cache_model_json(model : FileModel) -> Json {
   let used : Array[Json] = []
   for ident in model.used {
     if !seen.contains(ident.name) {
-      seen.add(ident.name)
+      seen.insert(ident.name)
       used.push(Json::string(ident.name))
     }
   }
@@ -420,6 +437,19 @@ fn import_kind_from_tag(tag : String) -> ImportKind? {
 }
 
 ///|
+fn cache_position(value : Json) -> Int32? {
+  guard value is Number(n, ..) && n >= 1.0 && n <= 2147483647.0 else {
+    return None
+  }
+  let pos = n.to_int()
+  if pos.to_double() == n {
+    Some(pos)
+  } else {
+    None
+  }
+}
+
+///|
 /// Decode a structural model. Any malformed part returns `None`; the caller
 /// drops the entry and re-parses that file.
 fn cache_model_from_json(json : Json) -> FileModel? {
@@ -449,14 +479,8 @@ fn cache_model_from_json(json : Json) -> FileModel? {
       Some(s) => s
       None => return None
     }
-    let line = match parts[2].as_number() {
-      Some(n) => n.to_int()
-      None => return None
-    }
-    let column = match parts[3].as_number() {
-      Some(n) => n.to_int()
-      None => return None
-    }
+    guard cache_position(parts[2]) is Some(line) else { return None }
+    guard cache_position(parts[3]) is Some(column) else { return None }
     let type_only = match parts[4].as_bool() {
       Some(b) => b
       None => return None
@@ -512,14 +536,8 @@ fn cache_model_from_json(json : Json) -> FileModel? {
           None => return None
         }
     }
-    let line = match parts[2].as_number() {
-      Some(n) => n.to_int()
-      None => return None
-    }
-    let column = match parts[3].as_number() {
-      Some(n) => n.to_int()
-      None => return None
-    }
+    guard cache_position(parts[2]) is Some(line) else { return None }
+    guard cache_position(parts[3]) is Some(column) else { return None }
     exports.push({ names, source, line, column, })
   }
   let used_json = match obj.get("used") {
@@ -559,22 +577,15 @@ fn cache_findings_json(findings : Array[Finding]) -> Json {
 /// Parse a cache file. Any malformation — bad JSON, wrong shape, unknown
 /// version — yields `None`, which the caller treats as "no cache".
 pub fn Cache::parse(src : String) -> Cache? {
-  let json = @json.parse(src) catch { _ => return None }
-  let root = match json.as_object() {
-    Some(o) => o
-    None => return None
+  let json = @json.parse(src, reject_duplicate_keys=true) catch {
+    _ => return None
   }
-  let version = match root.get("version") {
-    Some(v) =>
-      match v.as_number() {
-        Some(n) => n.to_int()
-        None => return None
-      }
-    None => return None
-  }
-  if version != CACHE_VERSION {
+  guard json is Object(root) else { return None }
+  guard root.get("version") is Some(Number(n, ..)) &&
+    n == CACHE_VERSION.to_double() else {
     return None
   }
+  let version = CACHE_VERSION
   let fingerprint = match root.get("fingerprint") {
     Some(v) =>
       match v.as_string() {
@@ -623,28 +634,16 @@ pub fn Cache::parse(src : String) -> Cache? {
   // outdated models section is dropped entry by entry (or wholesale on a
   // version mismatch) while the per-file findings stay usable.
   let models : Map[String, ModelEntry] = Map([])
-  let model_version_ok = match root.get("model_version") {
-    Some(v) =>
-      match v.as_number() {
-        Some(n) => n.to_int() == MODEL_VERSION
-        None => false
-      }
-    None => false
+  // 结构结论和解析模型依赖同一代解析器，版本不符时只能保留逐文件结果。
+  guard root.get("model_version") is Some(Number(model_version, ..)) &&
+    model_version == MODEL_VERSION.to_double() else {
+    return Some({ version, fingerprint, files, models, structural: None, })
   }
-  if model_version_ok {
-    match root.get("models") {
-      Some(mj) =>
-        match mj.as_object() {
-          Some(entries) =>
-            for (rel, value) in entries {
-              match cache_model_entry_from_json(value) {
-                Some(entry) => models.set(rel, entry)
-                None => ()
-              }
-            }
-          None => ()
-        }
-      None => ()
+  if root.get("models") is Some(Object(entries)) {
+    for rel, value in entries {
+      if cache_model_entry_from_json(value) is Some(entry) {
+        models[rel] = entry
+      }
     }
   }
   // The structural verdict is likewise an optimization: a malformed entry is
@@ -705,8 +704,9 @@ fn parse_findings(arr : Array[Json]) -> Array[Finding]? {
       None => return None
     }
     let severity = match get_json_str(obj, "severity") {
-      Some(s) => Severity::parse(s)
-      None => return None
+      Some("error") => Severity::Error
+      Some("warning") => Severity::Warning
+      _ => return None
     }
     let message = match get_json_str(obj, "message") {
       Some(s) => s
@@ -716,21 +716,11 @@ fn parse_findings(arr : Array[Json]) -> Array[Finding]? {
       Some(s) => s
       None => return None
     }
-    let line = match obj.get("line") {
-      Some(v) =>
-        match v.as_number() {
-          Some(n) => n.to_int()
-          None => return None
-        }
-      None => return None
+    guard obj.get("line").bind(cache_position) is Some(line) else {
+      return None
     }
-    let column = match obj.get("column") {
-      Some(v) =>
-        match v.as_number() {
-          Some(n) => n.to_int()
-          None => return None
-        }
-      None => return None
+    guard obj.get("column").bind(cache_position) is Some(column) else {
+      return None
     }
     let snippet = match get_json_str(obj, "snippet") {
       Some(s) => s

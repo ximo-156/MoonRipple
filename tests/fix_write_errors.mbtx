@@ -1,0 +1,133 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// 在仓库根目录运行：moon run --target native tests/fix_write_errors.mbtx [main.exe 路径]
+#derive(Debug, Eq)
+enum Fixture {
+  Writable
+  ReadOnly
+  Symlink
+}
+
+///|
+async fn check_fix(
+  binary : String,
+  fixture : Fixture,
+  dry_run~ : Bool = false,
+) -> Unit {
+  let dir = @fs.tmpdir(prefix="moonlint-fix")
+  defer @fs.remove(dir, recursive=true)
+  let root = dir + "/src"
+  let sub = root + "/b"
+  @fs.mkdir(sub, recursive=true)
+  let rules =
+    #|{"rules":[],"file_rules":[{"id":"file/final","severity":"error",
+    #|"message":"missing newline","extensions":[".ts"],"check":{"final_newline":true}}]}
+  @fs.write_text(dir + "/rules.json", rules)
+  // 按路径排序，a.ts 先于 b/b.ts；链接目标在扫描根目录之外。
+  let first = root + "/a.ts"
+  let second = sub + "/b.ts"
+  let target = if fixture == Symlink { dir + "/target.ts" } else { second }
+  let a = b"const a = 1;"
+  let b = b"const b = 2;"
+  @fs.write_binary(first, a)
+  @fs.write_binary(target, b)
+  assert_true(@fs.can_write(first) && @fs.can_write(root))
+  if fixture == Symlink {
+    @fs.symlink(target~, second)
+  }
+  defer @async.protect_from_cancel(() => {
+    if fixture == ReadOnly {
+      @fs.chmod(sub, 0o700)
+    }
+  })
+  if fixture == ReadOnly {
+    @fs.chmod(sub, 0o555)
+    assert_false(
+      @fs.can_write(sub),
+      msg="请使用不能绕过目录权限的普通用户运行",
+    )
+  }
+  let args = ["--config", "rules.json", "--fix"]
+  if dry_run {
+    args.push("--dry-run")
+  }
+  args.push(root)
+  let result = @process.Cmd(binary, args, cwd=dir).run(
+    stdout=Collect,
+    stderr=Collect,
+  )
+  let output = result.stderr_text() + result.stdout_text()
+  let label = "\{Repr(fixture)} --fix\{if dry_run { " --dry-run" } else { "" }}"
+  let context = "\{label}: exit=\{result.exit_code}, output=\{output}"
+  let (code, diagnostic) = if dry_run {
+    assert_true(
+      output.contains("would fix a.ts\nmoonlint: would fix b/b.ts"),
+      msg=context,
+    )
+    (1, "would fix 2 file(s)")
+  } else {
+    match fixture {
+      Writable => (0, "fixed 2 file(s)")
+      ReadOnly => (2, "mkstemp in " + @fs.realpath(sub))
+      Symlink => (2, "nonregular or unsafe source path: b/b.ts")
+    }
+  }
+  assert_eq(result.exit_code, code, msg=context)
+  assert_true(output.contains(diagnostic), msg=context)
+  assert_eq(
+    @fs.read_binary(first),
+    if code == 0 {
+      a + b"\n"
+    } else {
+      a
+    },
+    msg=context,
+  )
+  assert_eq(
+    @fs.read_binary(target),
+    if code == 0 {
+      b + b"\n"
+    } else {
+      b
+    },
+    msg=context,
+  )
+  if fixture == Symlink {
+    assert_true(@fs.kind(second, follow_symlink=false) is SymLink, msg=context)
+    assert_eq(@fs.realpath(second), @fs.realpath(target), msg=context)
+  }
+  // 直接核对工作目录和两个源码目录，不依赖临时文件名前缀。
+  assert_eq(
+    @fs.readdir(dir, include_hidden=true).length(),
+    if fixture == Symlink {
+      3
+    } else {
+      2
+    },
+  )
+  let entries = @fs.readdir(root, include_hidden=true)
+  assert_eq(entries.length(), 2)
+  assert_true(entries.contains("a.ts") && entries.contains("b"))
+  assert_eq(@fs.readdir(sub, include_hidden=true), ["b.ts"])
+  println("\{label}: exit=\{code}，源码及目录检查通过")
+}
+
+///|
+async fn main {
+  let binary = @fs.realpath(
+    @env.args().get(1).unwrap_or("_build/native/debug/build/cmd/main/main.exe"),
+  )
+  check_fix(binary, ReadOnly)
+  check_fix(binary, Symlink)
+  check_fix(binary, Writable)
+  check_fix(binary, Writable, dry_run=true)
+  check_fix(binary, ReadOnly, dry_run=true)
+}

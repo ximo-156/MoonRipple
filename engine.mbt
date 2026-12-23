@@ -275,7 +275,7 @@ fn lint_selected_impl(
     let rel = normalize_relative(file)
     if !seen.contains(rel) {
       candidates.push(rel)
-      seen.add(rel)
+      seen.insert(rel)
     }
   }
   candidates.sort()
@@ -391,11 +391,12 @@ fn lint_selected_impl(
       // the previous findings are still exactly right: reuse them instead of
       // re-running the matchers. The source is still needed for the project
       // pass when structural rules are configured.
-      let cached : CacheEntry? = match reusable {
+      let cached = match reusable {
         Some(previous) =>
           match previous.get(rel) {
-            Some(entry) => if entry.hash == hash { Some(entry) } else { None }
-            None => None
+            Some(entry) if entry.hash == hash &&
+              entry.findings.all(f => f.file == rel) => Some(entry)
+            _ => None
           }
         None => None
       }
@@ -520,30 +521,43 @@ fn lint_selected_impl(
   // would turn an unrelated broken file into an operational failure), so skip
   // both the context read and the analysis.
   let project_pass = !structural_rules.is_empty() && !selected.is_empty()
-  // A full-tree scan whose files were all read and all in scope has no
-  // dependency context of its own: the verdict is a pure function of the
-  // rule set and the file contents. That makes the whole structural pass
-  // cacheable, not just its per-file pieces.
+  // 依赖可能不在选中的扩展名内；复用结果前也必须发现新增、删除和读取失败。
+  if project_pass &&
+    structural_rules.any(rule => needs_project_context(rule.check)) {
+    let (count, failures, context_diagnostics) = add_project_context(
+      root, project_sources, frozen,
+    )
+    context_scanned = count
+    context_failed = failures
+    for diagnostic in context_diagnostics {
+      diagnostics.push(diagnostic)
+    }
+  }
   let cacheable_pass = project_pass &&
     mode is Tree &&
     out_of_scope == 0 &&
-    failed == 0
+    failed == 0 &&
+    context_failed == 0
   let pass_key : String? = if cacheable_pass {
-    Some(structural_key(fingerprint, scanned_ids))
+    // 单独记录仅作上下文的文件，避免选择范围变化时复用不同的报告。
+    let context_ids = [
+      for (rel, source) in project_sources[scanned_ids.length():] => {
+        (rel, content_hash(source))
+      }
+    ]
+    let inputs = Json((fingerprint, aliases, context_ids)).stringify()
+    Some(structural_key(inputs, scanned_ids))
   } else {
     None
   }
-  // Reuse the previous verdict when the key matches exactly.
-  let reused_pass : Array[Finding]? = match (pass_key, cache) {
+  // 结构诊断只能归属本轮已扫描的文件，不能指向仅作上下文的依赖。
+  let reused_pass = match (pass_key, reusable) {
     (Some(key), Some(previous)) =>
       match previous.get_structural() {
-        Some(entry) =>
-          if entry.key == key {
-            Some(entry.findings)
-          } else {
-            None
-          }
-        None => None
+        Some(entry) if entry.key == key &&
+          entry.findings.all(f => updated.files.contains(f.file)) =>
+          Some(entry.findings)
+        _ => None
       }
     _ => None
   }
@@ -561,18 +575,7 @@ fn lint_selected_impl(
         None => ()
       }
     }
-    None => {
-      if project_pass &&
-        structural_rules.any(rule => needs_project_context(rule.check)) {
-        let (count, failures, context_diagnostics) = add_project_context(
-          root, project_sources, frozen,
-        )
-        context_scanned = count
-        context_failed = failures
-        for diagnostic in context_diagnostics {
-          diagnostics.push(diagnostic)
-        }
-      }
+    None =>
       // Project pass: one index over every scanned file, then every structural
       // rule. Findings honour inline disables like per-file findings do.
       if project_pass {
@@ -616,16 +619,13 @@ fn lint_selected_impl(
         // re-derived from the scanned source.
         match pass_key {
           Some(key) =>
-            if context_failed == 0 {
-              updated.put_structural(
-                key,
-                reported.map(finding => { ..finding, snippet: "", }),
-              )
-            }
+            updated.put_structural(
+              key,
+              reported.map(finding => { ..finding, snippet: "", }),
+            )
           None => ()
         }
       }
-    }
   }
   findings.sort_by((a, b) => {
     let file_order = a.file.compare(b.file)
@@ -836,7 +836,7 @@ pub fn lint_file(
                 file_finding(fr, rel, lineno, "duplicate line: \{trimmed}"),
               )
             } else {
-              seen.add(trimmed)
+              seen.insert(trimmed)
             }
           }
         }

@@ -785,7 +785,7 @@ static void read_stdin(struct moonlint_result *r) {
 }
 
 static void atomic_write(struct moonlint_result *r, const char *path,
-                          const unsigned char *data, size_t len) {
+                          const unsigned char *data, size_t len, int preflight) {
   const char *slash = strrchr(path, '/');
   const char *base = slash ? slash + 1 : path;
   char *parent = NULL;
@@ -820,7 +820,7 @@ static void atomic_write(struct moonlint_result *r, const char *path,
       result_fail(r, "atomic-write target is not a regular file: %s", target);
       goto done;
     }
-  } else if (errno != ENOENT) {
+  } else if (preflight || errno != ENOENT) {
     result_fail(r, "lstat atomic-write target %s: %s", target, strerror(errno));
     goto done;
   }
@@ -848,6 +848,8 @@ static void atomic_write(struct moonlint_result *r, const char *path,
     result_fail(r, "prepare atomic-write temporary: %s", strerror(errno));
     goto done;
   }
+  /* 预检只验证同目录临时文件的创建和准备，不写入或替换源文件。 */
+  if (preflight) goto done;
   while (pos < len) {
     ssize_t written = write(fd, data + pos, len - pos);
     if (written > 0) pos += (size_t)written;
@@ -876,8 +878,10 @@ static void atomic_write(struct moonlint_result *r, const char *path,
   }
   created = 0;
 done:
-  if (fd >= 0) close(fd);
-  if (created) (void)unlink(temporary);
+  if (fd >= 0 && close(fd) < 0 && !r->status)
+    result_fail(r, "close atomic-write temporary: %s", strerror(errno));
+  if (created && unlink(temporary) < 0 && !r->status)
+    result_fail(r, "unlink atomic-write temporary %s: %s", temporary, strerror(errno));
   free(parent);
   free(directory);
   free(target);
@@ -913,7 +917,7 @@ MOONBIT_FFI_EXPORT void *moonlint_native_request(int32_t operation,
     case 6: git_source(r, (const char *)first, (const char *)second, flag != 0, 0); break;
     case 7:
       if (second_len < 0) result_fail(r, "negative atomic-write content length");
-      else atomic_write(r, (const char *)first, second, (size_t)second_len);
+      else atomic_write(r, (const char *)first, second, (size_t)second_len, 0);
       break;
     case 8: git_snapshot(r, (const char *)first, flag != 0); break;
     case 9: git_object_blob(r, (const char *)first, (const char *)second); break;
@@ -926,6 +930,7 @@ MOONBIT_FFI_EXPORT void *moonlint_native_request(int32_t operation,
       else if (!buffer_append(&r->out, date, 10)) result_fail(r, "native bridge: out of memory");
       break;
     }
+    case 11: atomic_write(r, (const char *)first, NULL, 0, 1); break;
     default: result_fail(r, "unsupported native operation"); break;
   }
 #else

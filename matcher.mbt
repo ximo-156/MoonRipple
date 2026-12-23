@@ -63,10 +63,10 @@ pub fn Prepared::matches(self : Prepared, line : StringView) -> Bool {
   match self {
     NeverMatch => false
     Plain(kind) => kind.matches(line.to_owned())
-    Compiled(re) => re.find(line).next().is_some()
+    Compiled(re) => re.find(line).next() is Some(_)
     AllOf(subs) => subs.all(p => p.matches(line))
     AnyOf(subs) => subs.any(p => p.matches(line))
-    NotOf(p) => not(p.matches(line))
+    NotOf(p) => !p.matches(line)
   }
 }
 
@@ -93,7 +93,7 @@ pub fn MatchKind::matches(self : MatchKind, line : String) -> Bool {
     Word(w) => word_matches(w, line)
     All(subs) => subs.all(m => m.matches(line))
     Any(subs) => subs.any(m => m.matches(line))
-    Not(sub) => not(sub.matches(line))
+    Not(sub) => !sub.matches(line)
   }
 }
 
@@ -247,7 +247,7 @@ fn is_word_char(c : Char) -> Bool {
 fn regex_matches(pattern : String, line : String) -> Bool {
   let re = Regex::Regex(pattern) catch { _ => return false }
   // `find` yields every match; a non-empty iterator means the line matched.
-  re.find(line).next().is_some()
+  re.find(line).next() is Some(_)
 }
 
 ///|

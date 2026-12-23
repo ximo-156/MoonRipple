@@ -26,7 +26,7 @@ pub fn render_detail(findings : Array[Finding]) -> String {
 pub fn render_summary(result : LintResult) -> String {
   let lines : Array[String] = []
   // Tally by rule id.
-  let by_rule : Map[String, Int32] = Map::new()
+  let by_rule : Map[String, Int32] = Map([])
   for f in result.findings {
     let cur = by_rule.get(f.rule_id).unwrap_or(0)
     by_rule.set(f.rule_id, cur + 1)

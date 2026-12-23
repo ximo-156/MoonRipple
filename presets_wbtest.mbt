@@ -240,7 +240,7 @@ test "literal-dependent preset rules opt into the literal view" {
         if !expected.contains(r.id) {
           fail("unexpected literal-view rule \{r.id}")
         }
-        found.add(r.id)
+        found.insert(r.id)
       }
       // The raw view already contains literal text, so a comment-targeting
       // rule never needs the literal view as well.

@@ -34,7 +34,7 @@ fn impact_mbt_fixture_paths() -> Array[String] {
 }
 
 ///|
-fn impact_mbt_fixture_plan(changes : Array[String]) -> ImpactPlan raise {
+fn impact_mbt_fixture_plan(changes : Array[String]) -> ImpactPlan {
   impact_moonbit_plan_from(
     "/fixture",
     impact_mbt_fixture_paths(),
@@ -182,11 +182,11 @@ test "moonbit package graph connects importers transitively" {
     impact_mbt_fixture_sources(),
   )
   assert_eq(issues.length(), 0)
-  let by_path = packages.map(package => (package.path, package.imports))
+  let by_path = packages.map(pkg => (pkg.path, pkg.imports))
   assert_true(by_path.contains(("cli", [""])))
   assert_true(by_path.contains(("extra", [""])))
   assert_true(by_path.contains(("nested/pkg", ["nested/other"])))
-  let has_tests = packages.map(package => (package.path, package.has_tests))
+  let has_tests = packages.map(pkg => (pkg.path, pkg.has_tests))
   assert_true(has_tests.contains(("", true)))
   assert_true(has_tests.contains(("cli", false)))
   assert_true(has_tests.contains(("cli/child", true)))

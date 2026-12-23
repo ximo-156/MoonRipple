@@ -122,7 +122,7 @@ fn impact_validate_config(config : ImpactConfig) -> Unit raise {
     if aliases.contains(normalized) {
       raise Failure("moonimpact config: duplicate alias prefix: \{prefix}")
     }
-    aliases.add(normalized)
+    aliases.insert(normalized)
     ignore(impact_path(target, true))
   }
   for reader in config.file_readers {

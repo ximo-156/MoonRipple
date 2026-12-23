@@ -87,7 +87,7 @@ pub fn select_files(
   for path in files {
     let rel = normalize_relative(path)
     if !path_is_noise(rel) && has_wanted_ext(rel, wanted) && !seen.contains(rel) {
-      seen.add(rel)
+      seen.insert(rel)
       selected.push(rel)
     }
   }

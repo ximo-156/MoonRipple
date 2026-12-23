@@ -26,8 +26,8 @@ pub struct DisableMap {
 /// Parse inline disable directives from raw source text.
 /// Returns a `DisableMap` that can be queried per line and rule.
 pub fn parse_disable_comments(source : String) -> DisableMap {
-  let line_state : Map[Int32, Set[String]] = Map::new()
-  let disabled_on : Map[Int32, Set[String]] = Map::new()
+  let line_state : Map[Int32, Set[String]] = Map([])
+  let disabled_on : Map[Int32, Set[String]] = Map([])
   // Running state: which rules are currently disabled
   let mut all_disabled = false
   let mut disabled_rules : Set[String] = Set([])
@@ -39,10 +39,10 @@ pub fn parse_disable_comments(source : String) -> DisableMap {
     // Record current state for this line
     let state : Set[String] = Set([])
     if all_disabled {
-      state.add("*")
+      state.insert("*")
     }
     for id in disabled_rules {
-      state.add(id)
+      state.insert(id)
     }
     line_state.set(lineno, state)
     // Parse directive
@@ -62,7 +62,7 @@ pub fn parse_disable_comments(source : String) -> DisableMap {
           disabled_rules = Set([])
         } else {
           for id in ids {
-            disabled_rules.add(id)
+            disabled_rules.insert(id)
           }
         }
       } else if comment.has_prefix("moonlint-enable") {
@@ -90,12 +90,12 @@ fn parse_rule_ids(rest : String) -> Set[String] {
   let ids : Set[String] = Set([])
   let trimmed = rest.trim().to_owned()
   if trimmed == "" {
-    ids.add("*")
+    ids.insert("*")
   } else {
     for id in trimmed.split(" ") {
       let id = id.trim().to_owned()
       if id != "" {
-        ids.add(id)
+        ids.insert(id)
       }
     }
   }
@@ -112,7 +112,7 @@ fn add_to_map(
   match map.get(line) {
     Some(existing) =>
       for id in ids {
-        existing.add(id)
+        existing.insert(id)
       }
     None => map.set(line, ids)
   }

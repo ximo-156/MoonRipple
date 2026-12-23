@@ -47,7 +47,7 @@ fn add_project_context(
         None => read_source(join_path(root, rel))
       }
       sources.push((rel, source))
-      known.add(rel)
+      known.insert(rel)
       scanned += 1
     } catch {
       error => {

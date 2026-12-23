@@ -200,6 +200,41 @@ test "cache parse rejects malformed input" {
 }
 
 ///|
+test "a stale parser cannot supply a structural verdict" {
+  let cache = Cache::new("fp")
+  cache.put("a.ts", "h", [])
+  cache.put_model("a.ts", "h", parse_source("export const live = 1;"))
+  cache.put_structural("key", [])
+  let json = @json.parse(cache.render())
+  let fields = json.as_object().unwrap()
+  for version in [1.0, MODEL_VERSION.to_double() + 0.5] {
+    fields["model_version"] = Json::number(version)
+    let parsed = Cache::parse(json.stringify()).unwrap()
+    assert_true(parsed.get("a.ts") is Some(_))
+    assert_true(parsed.get_model("a.ts") is None)
+    assert_true(parsed.get_structural() is None)
+  }
+}
+
+///|
+test "cache rejects ambiguous versions and malformed findings" {
+  let cache = Cache::new("fp")
+  cache.put("src/app.ts", "h", [report_finding(3)])
+  let text = cache.render()
+  for
+    invalid in [
+      text.replace(old="\"version\": 3", new="\"version\": 3.5"),
+      text.replace(old="\"files\":", new="\"files\": {}, \"files\":"),
+      text.replace(old="\"error\"", new="\"unknown\""),
+      text.replace(old="\"line\": 3", new="\"line\": 3.5"),
+      text.replace(old="\"column\": 1", new="\"column\": 0"),
+    ] {
+    assert_true(invalid != text)
+    assert_true(Cache::parse(invalid) is None)
+  }
+}
+
+///|
 test "cache put replaces an existing entry" {
   let cache = Cache::new("fp")
   cache.put("a.ts", "hash-1", [])
@@ -290,7 +325,7 @@ test "a corrupt model entry is dropped without discarding findings" {
     #|  "version": 3,
     #|  "fingerprint": "fp",
     #|  "files": {"a.ts": {"hash": "h", "findings": []}},
-    #|  "model_version": 1,
+    $|  "model_version": \{MODEL_VERSION},
     #|  "models": {"a.ts": {"hash": "h", "model": {"imports": "nope"}},
     #|             "b.ts": {"hash": "h2", "model": {"imports": [], "exports": [], "used": ["x"]}}}
     #|}
@@ -340,11 +375,137 @@ test "a malformed structural verdict is dropped without discarding the rest" {
     #|  "version": 3,
     #|  "fingerprint": "fp",
     #|  "files": {"a.ts": {"hash": "h", "findings": []}},
-    #|  "model_version": 1,
+    $|  "model_version": \{MODEL_VERSION},
     #|  "models": {},
     #|  "structural": {"key": "k", "findings": "nope"}
     #|}
   let parsed = Cache::parse(cache_json).unwrap()
   assert_true(parsed.get_structural() is None)
   assert_true(parsed.get("a.ts") is Some(_))
+}
+
+///|
+fn check_cache_rule_change(before : Rule, after : Rule) -> Unit raise {
+  fn scan(rule : Rule, previous : Cache?) -> (LintResult, Cache) raise {
+    // 即使待测规则不适用于该文件，也要让引擎读入文件并缓存空结果。
+    let other = cache_test_rule("other", Any([]), None)
+    lint_selected_cached(
+      "examples/demo/src",
+      Tree,
+      ["app.ts"],
+      [rule, other],
+      [],
+      [],
+      Scope::empty(),
+      previous,
+    )
+  }
+
+  let (initial, cache) = scan(before, None)
+  assert_eq(initial.files_scanned, 1)
+  assert_eq(initial.findings.length(), 0)
+  let (fresh, next) = scan(after, None)
+  assert_eq(fresh.findings.length(), 1)
+  let (incremental, _) = scan(after, Some(cache))
+  assert_eq(incremental.findings.length(), fresh.findings.length())
+  assert_false(cache.is_current(next.fingerprint))
+}
+
+///|
+test "cache identity separates match from unless" {
+  // 原拼接结果都是 contains:console|contains:x|contains:y。
+  check_cache_rule_change(
+    cache_test_rule("r", Contains("console|contains:x"), Some(Contains("y"))),
+    cache_test_rule("r", Contains("console"), Some(Contains("x|contains:y"))),
+  )
+}
+
+///|
+test "cache identity separates nested matcher arguments" {
+  check_cache_rule_change(
+    cache_test_rule("r", All([Contains("console,contains:log")]), None),
+    cache_test_rule("r", All([Contains("console"), Contains("log")]), None),
+  )
+}
+
+///|
+test "cache identity separates extensions" {
+  let rule = cache_test_rule("r", Contains("console"), None)
+  check_cache_rule_change({ ..rule, extensions: [".js,.ts"], }, {
+    ..rule,
+    extensions: [".js", ".ts"],
+  })
+}
+
+///|
+test "cache identity separates scope patterns" {
+  let rule = cache_test_rule("r", Contains("console"), None)
+  check_cache_rule_change(
+    { ..rule, scope: Scope::new(["app.ts,other.ts"], []).unwrap(), },
+    { ..rule, scope: Scope::new(["app.ts", "other.ts"], []).unwrap(), },
+  )
+}
+
+///|
+test "cache identity separates file rule fields" {
+  let rule : FileRule = {
+    id: "r",
+    severity: Error,
+    message: "x|error|y",
+    extensions: [".ts"],
+    check: NoTabs,
+    scope: Scope::empty(),
+  }
+  let other = { ..rule, id: "r|error|x", message: "y", }
+  assert_true(
+    config_fingerprint([], [rule], [], Scope::empty()) !=
+    config_fingerprint([], [other], [], Scope::empty()),
+  )
+}
+
+///|
+test "cache identity separates structural paths containing record delimiters" {
+  let rules : Array[StructuralRule] = [
+    {
+      id: "unused",
+      severity: Error,
+      message: "unused import",
+      extensions: [".ts"],
+      check: NoUnusedImports,
+      scope: Scope::empty(),
+    },
+  ]
+  fn scan(previous : Cache?) -> (LintResult, Cache) raise {
+    lint_selected_cached(
+      "examples/demo/src",
+      Tree,
+      ["app.ts", "helpers.ts"],
+      [],
+      [],
+      rules,
+      Scope::empty(),
+      previous,
+    )
+  }
+
+  let (fresh, current) = scan(None)
+  assert_eq(fresh.files_scanned, 2)
+  assert_eq(fresh.findings.length(), 1)
+  // 模拟上次只有一个文件，内容与 helpers.ts 相同，文件名中包含首条记录。
+  let first = current.get("app.ts").unwrap().hash
+  let last = current.get("helpers.ts").unwrap().hash
+  let path = "app.ts|\{first}\nhelpers.ts"
+  let empty : Array[(String, String)] = []
+  let inputs = Json((current.fingerprint, empty, empty)).stringify()
+  let previous_key = structural_key(inputs, [(path, last)])
+  let current_key = structural_key(inputs, [
+    ("app.ts", first),
+    ("helpers.ts", last),
+  ])
+  assert_eq(current.get_structural().unwrap().key, current_key)
+  let previous = Cache::new(current.fingerprint)
+  previous.put_structural(previous_key, [])
+  let (incremental, _) = scan(Some(previous))
+  assert_eq(incremental.findings.length(), fresh.findings.length())
+  assert_true(previous_key != current_key)
 }

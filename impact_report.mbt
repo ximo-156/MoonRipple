@@ -85,7 +85,6 @@ fn impact_quote(value : String) -> String {
 /// Human-readable selection with one shortest known witness per related test.
 pub fn render_impact_text(plan : ImpactPlan) -> String {
   let moonbit = plan.mode == "moonbit"
-  let unit_word = if moonbit { "package" } else { "test file" }
   let lines : Array[String] = [
     "MoonImpact — advisory test plan",
     "root: " + impact_quote(plan.root),

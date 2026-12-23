@@ -1,18 +1,16 @@
 ///|
 /// Shared MoonBit lexical views. Literal text is never code; interpolation
 /// expressions are code for call checks but remain blank in declaration depth.
-#derive(Debug)
 priv struct MoonbitLexView {
   declarations : String
   code : String
   comments : String
-  protected : Array[Bool]
+  literal_mask : Array[Bool]
   ends_in_raw : Bool
   issues : Array[(Int32, String)]
 }
 
 ///|
-#derive(Debug)
 priv enum MoonbitLexState {
   MLCode
   MLQuote(Char, Bool)
@@ -27,7 +25,7 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
   let declarations = chars.map(blank)
   let code = chars.map(blank)
   let comments = chars.map(blank)
-  let protected = Array::make(chars.length(), false)
+  let literal_mask = Array::make(chars.length(), false)
   let issues : Array[(Int32, String)] = []
   let stack : Array[MoonbitLexState] = [MLCode]
   let mut i = 0
@@ -58,9 +56,9 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     }
     match state {
       MLRaw(interpolate) => {
-        protected[i] = true
+        literal_mask[i] = true
         if interpolate && c == '\\' && i + 1 < chars.length() {
-          protected[i + 1] = true
+          literal_mask[i + 1] = true
           if chars[i + 1] == '{' {
             stack.push(MLInterpolation(0))
             i += 2
@@ -76,9 +74,9 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
         continue
       }
       MLQuote(quote, interpolate) => {
-        protected[i] = true
+        literal_mask[i] = true
         if c == '\\' && i + 1 < chars.length() {
-          protected[i + 1] = true
+          literal_mask[i + 1] = true
           if interpolate && chars[i + 1] == '{' {
             stack.push(MLInterpolation(0))
             i += 2
@@ -98,15 +96,15 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
       MLCode | MLInterpolation(_) => ()
     }
     let in_literal = stack.length() > 1
-    protected[i] = in_literal
+    literal_mask[i] = in_literal
     // Raw line literals can start after code (e.g. `let s = #|text`).
     // Keep their braces and test-like words out of the declaration view.
     if !in_literal &&
       (c == '#' || c == '$') &&
       i + 1 < chars.length() &&
       chars[i + 1] == '|' {
-      protected[i] = true
-      protected[i + 1] = true
+      literal_mask[i] = true
+      literal_mask[i + 1] = true
       stack.push(MLRaw(c == '$'))
       i += 2
       continue
@@ -114,7 +112,7 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     if c == '/' && i + 1 < chars.length() && chars[i + 1] == '/' {
       while i < chars.length() && chars[i] != '\n' {
         comments[i] = chars[i]
-        protected[i] = in_literal
+        literal_mask[i] = in_literal
         i += 1
       }
       continue
@@ -124,15 +122,15 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
       let mut depth = 1
       comments[i] = '/'
       comments[i + 1] = '*'
-      protected[i] = in_literal
-      protected[i + 1] = in_literal
+      literal_mask[i] = in_literal
+      literal_mask[i + 1] = in_literal
       i += 2
       while i < chars.length() && depth > 0 {
         if i + 1 < chars.length() && chars[i] == '/' && chars[i + 1] == '*' {
           comments[i] = '/'
           comments[i + 1] = '*'
-          protected[i] = in_literal
-          protected[i + 1] = in_literal
+          literal_mask[i] = in_literal
+          literal_mask[i + 1] = in_literal
           depth += 1
           i += 2
         } else if i + 1 < chars.length() &&
@@ -140,13 +138,13 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
           chars[i + 1] == '/' {
           comments[i] = '*'
           comments[i + 1] = '/'
-          protected[i] = in_literal
-          protected[i + 1] = in_literal
+          literal_mask[i] = in_literal
+          literal_mask[i + 1] = in_literal
           depth -= 1
           i += 2
         } else {
           comments[i] = chars[i]
-          protected[i] = in_literal
+          literal_mask[i] = in_literal
           if chars[i] == '\n' {
             line += 1
           }
@@ -159,7 +157,7 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
       continue
     }
     if c == '"' || c == '\'' {
-      protected[i] = true
+      literal_mask[i] = true
       // Both String and Bytes double-quoted literals support interpolation.
       // Nested quotes must stay in their own state so literal grouping cannot
       // leak into the declaration view and hide a later top-level test.
@@ -196,7 +194,7 @@ fn moonbit_lex(src : String) -> MoonbitLexView {
     declarations: String::from_array(declarations),
     code: String::from_array(code),
     comments: String::from_array(comments),
-    protected,
+    literal_mask,
     ends_in_raw,
     issues,
   }
@@ -263,7 +261,7 @@ pub fn fix_moonbit_whitespace(
           last -= 1
         }
         for j in last..<end {
-          if !view.protected[j] {
+          if !view.literal_mask[j] {
             remove[j] = true
           }
         }
@@ -271,12 +269,12 @@ pub fn fix_moonbit_whitespace(
       }
     }
   }
-  let out = StringBuilder::new()
+  let out = StringBuilder()
   for i in 0..<chars.length() {
     if remove[i] {
       continue
     }
-    if chars[i] == '\t' && !view.protected[i] {
+    if chars[i] == '\t' && !view.literal_mask[i] {
       match tab_width {
         Some(width) => {
           if width < 1 {

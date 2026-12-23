@@ -122,6 +122,24 @@ skipped on hosts that do not support creating symlinks.
 No test is marked `expectedFailure`; assertion failures are regressions against
 the CLI contract. Tests whose host prerequisites are unavailable may be skipped.
 
+## CLI failure checks
+
+After `moon build --target native`, run these standalone scripts from the
+repository root as a non-privileged user. CI runs them separately: neither
+`moon test` nor `integration.py --phase all` executes their `main` functions.
+
+```bash
+moon run --target native tests/fix_write_errors.mbtx
+moon run --target native tests/impact_runner_errors.mbtx
+```
+
+- [fix_write_errors.mbtx](fix_write_errors.mbtx) checks source bytes and temporary
+  file cleanup for multi-file fixes with a read-only directory or a symlink, plus
+  successful writes and dry runs. The user must honor directory permissions.
+- [impact_runner_errors.mbtx](impact_runner_errors.mbtx) uses fake `moon` and
+  `pnpm` runners to check timeouts, process cleanup, startup errors, nonzero exits,
+  invalid arguments and report failures without corrupting the plan on stdout.
+
 ## Separate MoonImpact runners
 
 These scripts are not included in `integration.py --phase all`:

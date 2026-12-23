@@ -47,7 +47,7 @@ fn github_summary(result : LintResult) -> String {
 /// A lone `\r` must be replaced too, or the runner reads the remainder as a
 /// separate line and misinterprets it as a command.
 fn escape_data(text : String) -> String {
-  let out = StringBuilder::new()
+  let out = StringBuilder()
   for c in text.iter() {
     match c {
       '%' => out.write_string("%25")
@@ -62,7 +62,7 @@ fn escape_data(text : String) -> String {
 ///|
 /// Escape a workflow command property value: message escapes plus `:` and `,`.
 fn escape_property(text : String) -> String {
-  let out = StringBuilder::new()
+  let out = StringBuilder()
   for c in text.iter() {
     match c {
       '%' => out.write_string("%25")

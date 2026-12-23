@@ -75,6 +75,18 @@ python3 tests/integration.py \
 
 没有任何测试被标记为 `expectedFailure`；断言失败表示 CLI 契约出现回归。如果宿主系统不满足前置条件，可以跳过相应测试。
 
+## 独立的 CLI 异常验收
+
+在仓库根目录执行 `moon build --target native` 后，以普通用户运行以下脚本。它们在临时目录中构造样例，由 CI 单独执行；`moon test` 和 `integration.py --phase all` 都不会运行脚本的 `main`。
+
+```bash
+moon run --target native tests/fix_write_errors.mbtx
+moon run --target native tests/impact_runner_errors.mbtx
+```
+
+- [fix_write_errors.mbtx](<fix_write_errors.mbtx>)：检查多文件 `--fix` 遇到只读目录或符号链接时，是否保留源码且不残留临时文件，并对照正常写入和 `--dry-run`。运行用户必须受目录写权限限制。
+- [impact_runner_errors.mbtx](<impact_runner_errors.mbtx>)：用模拟的 `moon` 和 `pnpm` 检查超时与进程回收、启动失败、非零退出、参数校验和报告写入失败，核对标准输出中的计划不受干扰。
+
 ## 独立的 MoonImpact 测试运行器
 
 以下脚本不包含在 `integration.py --phase all` 中：

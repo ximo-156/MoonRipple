@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "ximo-156/moonlint"
 
 import {
@@ -105,6 +105,8 @@ pub fn parse_source(String) -> FileModel
 pub fn parse_source_for(String, String) -> FileModel
 
 pub fn parse_tokens(Array[Token]) -> FileModel
+
+pub fn preflight_fix_write(String, String) -> Unit raise
 
 pub fn preset_by_name(String) -> Preset?
 

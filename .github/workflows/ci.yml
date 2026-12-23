@@ -56,11 +56,13 @@ jobs:
           BINARY="$PWD/_build/native/debug/build/cmd/main/main.exe"
           test -x "$BINARY"
           python3 tests/integration.py --binary "$BINARY" --phase all
+          moon run --target native tests/fix_write_errors.mbtx "$BINARY"
       - name: Test MoonImpact CLI and native process boundary
         run: |
           BINARY="$PWD/_build/native/debug/build/cmd/impact/impact.exe"
           test -x "$BINARY"
           python3 tests/impact_integration.py --binary "$BINARY"
+          moon run --target native tests/impact_runner_errors.mbtx "$BINARY"
           python3 tests/impact_native.py
           python3 tests/impact_moonbit_corpus_test.py
       - name: Verify cross-module MoonBit regressions fail the gate

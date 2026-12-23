@@ -101,6 +101,16 @@ test "impact dynamic import meta glob patterns stay inconclusive" {
 }
 
 ///|
+test "impact complex glob type arguments stay inconclusive instead of hiding modules" {
+  let (_, issues) = impact_extract_references(
+    "src/routes.ts",
+    "const routes = import.meta.glob<Record<string, Page>>('./pages/*.vue')",
+    [],
+  )
+  assert_true(issues.any(issue => issue.reason.contains("import.meta.glob")))
+}
+
+///|
 test "impact locally bound require is not mistaken for the module loader" {
   let (references, issues) = impact_extract_references(
     "a.ts",

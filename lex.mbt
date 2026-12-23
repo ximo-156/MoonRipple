@@ -72,8 +72,6 @@ pub fn tokenize(src : String) -> Array[Token] {
   // Whether a `/` here starts a regex literal (true after operators and
   // expression keywords, false after values and identifiers).
   let mut regex_ok = true
-  // The identifier just scanned, for the keyword heuristic below.
-  let mut word = ""
   let mut i = 0
   // A `#!` hashbang line is a comment in JavaScript.
   if n >= 2 && chars[0] == '#' && chars[1] == '!' {
@@ -99,7 +97,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         col += 2
         frames[frames.length() - 1] = 0
         regex_ok = true
-        word = ""
         continue
       }
       if c == backtick() {
@@ -108,7 +105,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         col += 1
         ignore(frames.pop())
         regex_ok = false
-        word = ""
         continue
       }
       // Raw template text: consume until the next delimiter, remembering
@@ -203,7 +199,6 @@ pub fn tokenize(src : String) -> Array[Token] {
       col += 1
       frames.push(-1)
       regex_ok = false
-      word = ""
       continue
     }
     // ---- strings --------------------------------------------------------
@@ -247,7 +242,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         column: start_col,
       })
       regex_ok = false
-      word = ""
       continue
     }
     // ---- regex literal vs division --------------------------------------
@@ -273,7 +267,6 @@ pub fn tokenize(src : String) -> Array[Token] {
             column: start_col,
           })
           regex_ok = false
-          word = ""
           continue
         }
         None => ()
@@ -348,7 +341,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         column: start_col,
       })
       regex_ok = false
-      word = ""
       continue
     }
     // ---- identifiers --------------------------------------------------------
@@ -367,7 +359,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         line: start_line,
         column: start_col,
       })
-      word = text
       // After a value-like identifier a `/` divides; after an expression
       // keyword it starts a regex.
       regex_ok = lex_regex_ok_after_keyword(text)
@@ -389,7 +380,6 @@ pub fn tokenize(src : String) -> Array[Token] {
         col += 1
         frames[top] = -1
         regex_ok = false
-        word = ""
         continue
       }
       if frames[top] > 0 {
@@ -409,7 +399,6 @@ pub fn tokenize(src : String) -> Array[Token] {
     i += 1
     col += 1
     regex_ok = regex_ok_after_punct(c)
-    word = ""
   }
   tokens
 }
@@ -418,7 +407,7 @@ pub fn tokenize(src : String) -> Array[Token] {
 /// The backtick character, built from its code point: a backtick inside a
 /// char literal reads as a template-string delimiter in MoonBit source.
 fn backtick() -> Char {
-  Char::from_int(96)
+  '\u{60}'
 }
 
 ///|

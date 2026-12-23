@@ -349,7 +349,7 @@ fn baseline_v2_parse_impl(src : String) -> BaselineV2 raise ConfigError {
     if seen.contains(key) {
       raise ConfigError("\{label}: duplicate baseline key \{key}")
     }
-    seen.add(key)
+    seen.insert(key)
     let rule_id = baseline_v2_string(item, "rule_id", label)
     let file = baseline_v2_string(item, "file", label)
     let reason = baseline_v2_string(item, "reason", label)

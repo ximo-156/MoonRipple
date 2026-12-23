@@ -30,7 +30,7 @@ fn is_js_line_break(c : Char) -> Bool {
 /// template-string delimiter, so a quoted backtick is not valid syntax; the
 /// character is built from its code point instead.
 fn backtick_ch() -> Char {
-  Char::from_int(96)
+  '\u{60}'
 }
 
 ///|
@@ -91,20 +91,6 @@ enum JsState {
   Template
   /// Just after the `$` of a `${`, so the next `{` opens an interpolation body.
   InterpolationOpen
-}
-
-///|
-/// Resume point for a multi-character token (a quoted string, a regex, an
-/// interpolation depth).
-priv struct Resume {
-  index : Int32
-  mode : ResumeMode
-}
-
-///|
-priv enum ResumeMode {
-  Each
-  Skip
 }
 
 ///|
@@ -334,7 +320,7 @@ fn strip_comments_js(src : String, blank_literals : Bool) -> String {
 ///|
 /// The `/` that starts a comment or regex literal, and the division operator.
 fn slash() -> Char {
-  Char::from_int(47)
+  '/'
 }
 
 ///|

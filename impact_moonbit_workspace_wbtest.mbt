@@ -6,7 +6,7 @@
 fn impact_mbt_workspace_plan(
   sources : Array[(String, String)],
   changes : Array[String],
-) -> ImpactPlan raise {
+) -> ImpactPlan {
   impact_moonbit_plan_from(
     "/fixture",
     sources.map(pair => pair.0),
@@ -18,12 +18,14 @@ fn impact_mbt_workspace_plan(
 }
 
 ///|
-fn impact_mbt_workspace_modules_sources() -> Array[(String, String)] {
+fn impact_mbt_workspace_modules_sources(
+  layout~ : String = "source = \"src\"",
+) -> Array[(String, String)] {
   [
     ("moon.work", "members = [\".\", \"./lib\", \"./app\"]\n"),
     ("moon.mod", "name = \"fixture/root\"\n"),
     ("moon.pkg", ""),
-    ("lib/moon.mod", "name = \"fixture/lib\"\nsource = \"src\"\n"),
+    ("lib/moon.mod", "name = \"fixture/lib\"\n\{layout}\n"),
     ("lib/src/value/moon.pkg", ""),
     ("lib/src/value/value.mbt", "pub fn value() -> Int { 1 }\n"),
     ("app/moon.mod", "name = \"fixture/app\"\n"),
@@ -50,6 +52,85 @@ test "workspace library changes reach test-only importers with evidence" {
   assert_eq(trace.chain[1].dependent, "app")
   assert_eq(trace.chain[1].kind, "test-imports")
   assert_true(plan.issues.is_empty())
+}
+
+///|
+test "workspace options source connects ordinary blackbox and whitebox consumers" {
+  // 共享库自身没有测试，漏掉跨模块边就会错误地选择不运行任何测试。
+  for
+    layout in [
+      "options(source: \"src\")", "options(\n  \"source\": \"./src/\",\n)", "options(\"sour\\u0063e\": \"src\")",
+    ] {
+    let sources = [
+      ("moon.work", "members = [\"shared\", \"app\", \"isolated\"]\n"),
+      (
+        "shared/moon.mod",
+        "name = \"demo/shared\"\nversion = \"0.1.0\"\n" + layout,
+      ),
+      ("shared/src/moon.pkg", ""),
+      ("shared/src/shared.mbt", "pub fn value() -> Int { 43 }"),
+      ("app/moon.mod", "name = \"demo/app\"\nimport { \"demo/shared@0.1.0\", }"),
+      ("app/moon.pkg", "import { \"demo/shared\", }"),
+      ("app/app.mbt", "pub fn value() -> Int { @shared.value() }"),
+      ("app/app_test.mbt", "test { assert_eq(@app.value(), 42) }"),
+      ("app/testonly/moon.pkg", "import { \"demo/shared\", } for \"test\""),
+      (
+        "app/testonly/observe_test.mbt", "test { assert_eq(@shared.value(), 42) }",
+      ),
+      ("app/white/moon.pkg", "import { \"demo/shared\", } for \"wbtest\""),
+      ("app/white/value_wbtest.mbt", "test { assert_eq(@shared.value(), 42) }"),
+      ("isolated/moon.mod", "name = \"demo/isolated\""),
+      ("isolated/moon.pkg", ""),
+      ("isolated/isolated_wbtest.mbt", "test { assert_true(true) }"),
+    ]
+    let plan = impact_mbt_workspace_plan(sources, ["shared/src/shared.mbt"])
+    assert_eq(plan.strategy, "related")
+    assert_eq(plan.tests, ["app", "app/testonly", "app/white"])
+    assert_eq(plan.inventory, ["app", "app/testonly", "app/white", "isolated"])
+    assert_true(plan.issues.is_empty())
+    assert_eq(plan.traces.length(), 3)
+    for trace in plan.traces {
+      assert_eq(trace.chain[1].dependency, "shared/src")
+      assert_eq(
+        trace.chain[1].kind,
+        if trace.test_file == "app" {
+          "imports"
+        } else {
+          "test-imports"
+        },
+      )
+    }
+  }
+}
+
+///|
+test "workspace options source preserves subpackages and rejects ambiguous layouts" {
+  let change = ["lib/src/value/value.mbt"]
+  let layout =
+    #|options(
+    #|  // source: "comment",
+    #|  metadata: { source: "nested" },
+    #|  source: "src",
+    #|)
+  let sources = impact_mbt_workspace_modules_sources(layout~)
+  sources.push(("lib/other/moon.pkg", ""))
+  sources.push(("lib/other/other_test.mbt", "test {}"))
+  let plan = impact_mbt_workspace_plan(sources, change)
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.inventory, ["app"])
+  assert_eq(plan.tests, ["app"])
+  for
+    invalid in [
+      "options(source: \"../outside\")", "options(source: [\"src\"])", "options(source: \"src\", source: \"other\")",
+      "source = \"src\"\noptions(source: \"other\")",
+    ] {
+    let fallback = impact_mbt_workspace_plan(
+      impact_mbt_workspace_modules_sources(layout=invalid),
+      change,
+    )
+    assert_eq(fallback.strategy, "full")
+    assert_true(!fallback.issues.is_empty())
+  }
 }
 
 ///|
@@ -254,6 +335,21 @@ test "workspace inventory includes only declared modules" {
   assert_eq(plan.inventory, ["app", "lib"])
   assert_eq(plan.tests, ["lib"])
   assert_true(!plan.affected.contains("tools"))
+}
+
+///|
+test "root workspace members are not shadowed by a nested workspace" {
+  let sources = impact_mbt_workspace_modules_sources()
+  // 从根工作区执行时，app 仍是成员，内层工作区的独立模块不应进入清单。
+  sources.push(("app/moon.work", "members = [\"submodule\"]\n"))
+  sources.push(("app/submodule/moon.mod", "name = \"fixture/submodule\"\n"))
+  sources.push(("app/submodule/moon.pkg", ""))
+  sources.push(("app/submodule/sub_wbtest.mbt", "test { assert_true(true) }"))
+  let plan = impact_mbt_workspace_plan(sources, ["lib/src/value/value.mbt"])
+  assert_eq(plan.strategy, "related")
+  assert_eq(plan.tests, ["app"])
+  assert_eq(plan.inventory, ["app"])
+  assert_true(plan.issues.is_empty())
 }
 
 ///|

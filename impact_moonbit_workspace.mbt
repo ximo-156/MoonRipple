@@ -76,6 +76,25 @@ fn impact_mbt_workspace_members(source : String) -> Array[String]? {
 }
 
 ///|
+/// 从工作区根执行 moon test 时，只有根清单决定成员。子目录的工作区
+/// 不能遮蔽已声明的成员，也不能把自己的独立模块加入根测试清单。
+/// 分析根没有工作区清单时，仍按各子工作区的边界解析。
+fn impact_mbt_workspace_descriptors(
+  sources : Array[(String, String)],
+) -> Array[(String, String)] {
+  let nested : Array[(String, String)] = []
+  for item in sources {
+    if item.0 == "moon.work" {
+      return [item]
+    }
+    if item.0.has_suffix("/moon.work") {
+      nested.push(item)
+    }
+  }
+  nested
+}
+
+///|
 /// A symlinked member directory must not turn an incomplete inventory into an
 /// executable full plan. Check every member path component without following it.
 fn impact_mbt_check_workspace_dirs(
@@ -83,22 +102,19 @@ fn impact_mbt_check_workspace_dirs(
   sources : Array[(String, String)],
   issues : Array[ImpactIssue],
 ) -> Unit {
-  for (path, source) in sources {
-    if path != "moon.work" && !path.has_suffix("/moon.work") {
-      continue
-    }
+  for (path, source) in impact_mbt_workspace_descriptors(sources) {
     let workspace_dir = impact_parent(path)
     let paths = match impact_mbt_workspace_members(source) {
       Some(value) => value
       None => continue
     }
-    for member in paths {
+    for member_path in paths {
       let joined = if workspace_dir == "" {
-        member
-      } else if member == "" {
+        member_path
+      } else if member_path == "" {
         workspace_dir
       } else {
-        workspace_dir + "/" + member
+        workspace_dir + "/" + member_path
       }
       if joined == "" {
         continue
@@ -143,21 +159,18 @@ fn impact_mbt_workspaces(
   issues : Array[ImpactIssue],
 ) -> Array[ImpactMbtWorkspace] {
   let workspaces : Array[ImpactMbtWorkspace] = []
-  for (path, source) in sources {
-    if path != "moon.work" && !path.has_suffix("/moon.work") {
-      continue
-    }
+  for (path, source) in impact_mbt_workspace_descriptors(sources) {
     let dir = impact_parent(path)
     let members : Array[String] = []
     let valid_members = match impact_mbt_workspace_members(source) {
       Some(paths) => {
-        for member in paths {
+        for member_path in paths {
           let joined = if dir == "" {
-            member
-          } else if member == "" {
+            member_path
+          } else if member_path == "" {
             dir
           } else {
-            dir + "/" + member
+            dir + "/" + member_path
           }
           members.push(joined)
           if !modules.any(item => item.0 == joined) {
@@ -190,7 +203,7 @@ fn impact_mbt_workspaces(
             reason: "moonbit: ambiguous workspace module name: " + name,
           })
         }
-        names.add(name)
+        names.insert(name)
       }
     }
     workspaces.push({ dir, members, valid_members, })
@@ -337,6 +350,6 @@ fn impact_mbt_descriptor_issues(
         reason: "moonbit: malformed or ambiguous module descriptor; module boundary retained",
       })
     }
-    seen.add(dir)
+    seen.insert(dir)
   }
 }

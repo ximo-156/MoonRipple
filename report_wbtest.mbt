@@ -2,6 +2,11 @@
 /// Tests for the JSON report and GitHub annotation renderers.
 
 ///|
+fn Json::value(self : Json, key : String) -> Json? {
+  self.as_object().bind(fields => fields.get(key))
+}
+
+///|
 fn report_finding(line : Int32) -> Finding {
   report_finding_in("src/app.ts", Severity::error(), line)
 }

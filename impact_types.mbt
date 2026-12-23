@@ -33,7 +33,6 @@ pub struct ImpactEdge {
 /// An input reference before resolution. Import references identify modules;
 /// read-root/read-file identify opaque file inputs; style-import-css/scss and
 /// style-url distinguish stylesheet modules from static asset URLs.
-#derive(Debug)
 priv struct ImpactReference {
   file : String
   specifier : String

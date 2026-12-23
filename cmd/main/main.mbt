@@ -187,9 +187,6 @@ fn run(opts : Options) -> Unit raise {
   )
   persist_cache(opts, cache)
   let scan = @lib.ScanInfo::new(opts.scan_mode.tag(), root, exts)
-  if opts.dry_run && !opts.fix {
-    raise Failure("--dry-run only applies to --fix")
-  }
   if opts.fix {
     if result.files_failed + result.context_files_failed > 0 {
       write_report(result, opts, scan)
@@ -325,9 +322,10 @@ fn apply_fixes(
   tab_width : Int32?,
   dry_run : Bool,
 ) -> Unit raise {
-  let mut fixed_count = 0
+  // 先检查所有候选路径并计算改动；重叠的 --glob 只保留首次读取的版本。
+  let pending : Map[String, (String, String)] = Map([])
   for rel in files {
-    if !scope.allows(rel) {
+    if pending.contains(rel) || !scope.allows(rel) {
       continue
     }
     // Only rules that genuinely apply to this path, including scope.
@@ -335,8 +333,6 @@ fn apply_fixes(
     if applicable.is_empty() {
       continue
     }
-    let path = "\{root}/\{rel}"
-    @lib.validate_fix_path(root, rel)
     let source = @lib.read_fix_source(root, rel)
     let script_fix = [
         ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx",
@@ -408,19 +404,25 @@ fn apply_fixes(
       }
     }
     if changed {
-      if !dry_run {
-        // Atomic replace: a crash mid-write must not truncate user source.
-        @lib.validate_fix_path(root, rel)
-        if @lib.read_fix_source(root, rel) != source {
-          raise Failure("source changed before fix: \{rel}")
-        }
-        @lib.write_atomic_text(path, fixed)
-      }
-      fixed_count += 1
-      eprintln(
-        "moonlint: \{if dry_run { "would fix" } else { "fixed" }} \{rel}",
-      )
+      pending[rel] = (source, fixed)
     }
+  }
+  let fixed_count = pending.length()
+  // 只有多文件实际写入才需要批量预检，预览不创建临时文件。
+  if !dry_run && fixed_count > 1 {
+    for rel in pending.keys() {
+      @lib.preflight_fix_write(root, rel)
+    }
+  }
+  for rel, (source, fixed) in pending {
+    if !dry_run {
+      // 逐文件替换前仍需复查路径和内容；不回滚，以免覆盖并发修改。
+      if @lib.read_fix_source(root, rel) != source {
+        raise Failure("source changed before fix: \{rel}")
+      }
+      @lib.write_atomic_text("\{root}/\{rel}", fixed)
+    }
+    eprintln("moonlint: \{if dry_run { "would fix" } else { "fixed" }} \{rel}")
   }
   if fixed_count > 0 {
     eprintln(
@@ -787,6 +789,9 @@ fn parse_args(args : Array[String]) -> Options raise {
     raise Failure("--fix-tab-width requires --fix")
   }
   if !opts.help {
+    if opts.dry_run && !opts.fix {
+      raise Failure("--dry-run only applies to --fix")
+    }
     if opts.audit_baseline && (opts.baseline is None || opts.update_baseline) {
       raise Failure("--audit-baseline requires --baseline and cannot update it")
     }

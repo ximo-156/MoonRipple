@@ -2,12 +2,6 @@
 /// Tests for the structural parser.
 
 ///|
-/// Import sources of a model, in order.
-fn sources(model : FileModel) -> Array[String] {
-  model.imports.map(s => s.source)
-}
-
-///|
 test "parse static import with named and default" {
   let m = parse_source("import Def, { a, b as c } from './mod';")
   assert_eq(m.imports.length(), 1)

@@ -1,0 +1,265 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// 在仓库根目录运行：moon run --target native tests/impact_runner_errors.mbtx [impact.exe 路径]
+/// 测试程序自身充当 moon 和 pnpm，不从宿主 PATH 查找真实运行器。
+extern "C" fn getpid() -> Int32 = "getpid"
+
+///|
+/// 仅用信号 0 探测本次记录的 PID，不发送终止信号。
+extern "C" fn probe(pid : Int32, signal : Int32) -> Int32 = "kill"
+
+///|
+async fn fake_runner(args : Array[String], mode : String) -> Unit {
+  @fs.write_text(
+    "runner.log",
+    "\{getpid()}\n\{@json.to_json(args).stringify()}\n",
+    append=true,
+  )
+  @stdio.stdout.write(b"RUNNER_STDOUT\n")
+  @stdio.stderr.write(b"RUNNER_STDERR\n")
+  if mode == "timeout" {
+    // 同进程组内再启动一个有界等待的子进程，防止仅终止组长也能通过。
+    @async.with_task_group(group => {
+      let child = @process.spawn(group, "/bin/sleep", ["6"])
+      @fs.write_text("child.pid", child.pid.to_string())
+      ignore(child.wait())
+    })
+  }
+  @env.exit(17)
+}
+
+///|
+async fn check_gone(raw_pid : String, descendant~ : Bool = false) -> Unit {
+  let pid = @string.parse_int(raw_pid.trim())
+  assert_true(pid > 0)
+  // 孙进程由系统接管，允许短暂的回收延迟；直接子进程必须已被 CLI 回收。
+  if descendant {
+    for _ in 0..<50 {
+      if probe(pid, 0) != 0 {
+        return
+      }
+      @async.sleep(20)
+    }
+  }
+  assert_eq(probe(pid, 0), -1, msg="进程 \{pid} 仍存在")
+}
+
+///|
+async fn check_runner(binary : String, dir : String, moon : Bool) -> Unit {
+  let name = if moon { "moon" } else { "pnpm" }
+  // 报告和配置放在项目外，确保重复规划时文件清单不变。
+  let base = dir + "/" + name
+  let root = base + "/project"
+  @fs.mkdir(root, recursive=true)
+  let args = ["plan", root, "--format", "json", "--file"]
+  if moon {
+    @fs.write_text(
+      root + "/moon.mod",
+      "name = \"fixture/mod\"\nversion = \"0.1.0\"\n",
+    )
+    @fs.write_text(root + "/moon.pkg", "")
+    @fs.write_text(root + "/lib.mbt", "test { assert_true(true) }\n")
+    args.push("lib.mbt")
+  } else {
+    @fs.mkdir(root + "/test")
+    @fs.write_text(root + "/test/value.test.ts", "")
+    @fs.write_text(
+      base + "/config.json",
+      "{\"version\":1,\"include\":[\"test/**\"]}",
+    )
+    args.append(["test/value.test.ts", "--config", "config.json"])
+  }
+  let log = root + "/runner.log"
+  async fn invoke(
+    mode : String,
+    flags : Array[String],
+    code : Int32,
+    diagnostic : String,
+  ) -> String {
+    let path = match mode {
+      "missing" | "invalid" => dir + "/" + mode
+      _ => dir + "/bin"
+    }
+    let cmd = @process.Cmd(binary, args + flags, cwd=base, inherit_env=false, extra_env={
+      "PATH": path,
+      "IMPACT_FAKE_MODE": mode,
+    })
+    let started = @env.now()
+    let result = @async.with_timeout(4000, () => {
+      cmd.run(stdout=Collect, stderr=Collect)
+    })
+    let elapsed = @env.now() - started
+    let stderr = result.stderr_text()
+    let stdout = result.stdout_text()
+    let context = "\{name} \{mode} \{Repr(flags)}: \{stderr}"
+    assert_eq(result.exit_code, code, msg=context)
+    assert_true(stderr.contains(diagnostic), msg=context)
+    if mode == "timeout" || mode == "exit" {
+      let lines = @fs.read_lines(log)
+      assert_eq(lines.length(), 2, msg=context)
+      let expected = if moon {
+        ["moon", "test", "."]
+      } else {
+        ["pnpm", "exec", "vitest", "run", "./test/value.test.ts"]
+      }
+      assert_eq(@json.parse(lines[1]), @json.to_json(expected), msg=context)
+      check_gone(lines[0])
+      @fs.remove(log)
+      assert_true(
+        stderr.contains("RUNNER_STDOUT") && stderr.contains("RUNNER_STDERR"),
+        msg=context,
+      )
+      if mode == "timeout" {
+        // 允许时钟取整误差，但不能在 700 毫秒时限之前就提前报错。
+        assert_true(elapsed >= 690, msg="\{context} 实际耗时 \{elapsed} ms")
+        check_gone(@fs.read_text(root + "/child.pid"), descendant=true)
+        @fs.remove(root + "/child.pid")
+        println("\{name}: 超时上限 700 ms，CLI 总耗时 \{elapsed} ms")
+      }
+    } else {
+      assert_false(@fs.exists(log), msg=context)
+      assert_false(stderr.contains("RUNNER_"), msg=context)
+    }
+    assert_eq(
+      stderr.contains("exited with status"),
+      mode == "exit",
+      msg=context,
+    )
+    assert_eq(
+      stderr.contains("running "),
+      mode is ("missing" | "invalid" | "exit" | "timeout"),
+      msg=context,
+    )
+    if mode == "plan" {
+      assert_eq(stderr, "")
+    }
+    stdout
+  }
+  let plan = invoke("plan", [], 0, "")
+  assert_true(
+    @json.parse(plan)
+    is { "kind": "test-plan", "advisory": true, "strategy": "related", .. },
+  )
+  // 逐字比较完整 stdout，比只解析首行 JSON 更能发现输出串流。
+  assert_eq(
+    invoke(
+      "timeout",
+      ["--run", "--timeout-ms", "700", "--report", "saved.json"],
+      2,
+      "\{name} timed out after 700 ms",
+    ),
+    plan,
+  )
+  assert_eq(@fs.read_text(base + "/saved.json"), plan)
+  // 找不到程序时不启动计时器，可稳定验证合法下界 1，不依赖调度速度。
+  assert_eq(
+    invoke(
+      "missing",
+      ["--run", "--timeout-ms", "1"],
+      2,
+      "cannot start \{name}: executable not found in PATH",
+    ),
+    plan,
+  )
+  assert_eq(
+    invoke("invalid", ["--run"], 2, "cannot start \{name} (stage 4)"),
+    plan,
+  )
+  assert_eq(
+    invoke(
+      "exit",
+      ["--run", "--timeout-ms", "2147483647"],
+      1,
+      "exited with status 17",
+    ),
+    plan,
+  )
+  @fs.write_text(base + "/existing.json", "原内容")
+  assert_eq(
+    invoke(
+      "report",
+      ["--run", "--report", "existing.json"],
+      2,
+      "report path already exists",
+    ),
+    plan,
+  )
+  assert_eq(@fs.read_text(base + "/existing.json"), "原内容")
+  assert_eq(
+    invoke(
+      "report",
+      ["--run", "--report", "missing/report.json"],
+      2,
+      "report parent must exist",
+    ),
+    plan,
+  )
+  for path in @fs.readdir(base, include_hidden=true) {
+    assert_false(path.has_prefix(".moonimpact-report-"))
+  }
+  println(
+    "\{name}: 超时及进程组回收、启动失败、退出 17、报告发布失败通过",
+  )
+  if moon {
+    for
+      value in [
+        "0", "000", "-1", "+1", "1.5", " 1", "1 ", "１２", "1ms", "2147483648",
+        "99999999999999999999",
+      ] {
+      assert_eq(
+        invoke("usage", ["--run", "--timeout-ms", value], 2, "--timeout-ms"),
+        "",
+      )
+    }
+    for
+      flags in [
+        ["--run", "--timeout-ms"],
+        ["--run", "--timeout-ms", ""],
+        ["--timeout-ms", "--run"],
+        ["--run", "--timeout-ms", "1", "--timeout-ms", "2"],
+        ["--timeout-ms", "1"],
+      ] {
+      assert_eq(invoke("usage", flags, 2, "--timeout-ms"), "")
+    }
+    println(
+      "--timeout-ms: 非正数、非法字符、溢出、缺值、重复及未带 --run 通过",
+    )
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  if args[0] is ("moon" | "pnpm") &&
+    @env.get_env_var("IMPACT_FAKE_MODE") is Some(mode) {
+    return fake_runner(args, mode)
+  }
+  let binary = @fs.realpath(
+    args.get(1).unwrap_or("_build/native/debug/build/cmd/impact/impact.exe"),
+  )
+  let self = @fs.realpath(args[0])
+  let dir = @fs.tmpdir(prefix="moonimpact-runner")
+  defer @fs.remove(dir, recursive=true)
+  for path in ["bin", "missing", "invalid"] {
+    @fs.mkdir(dir + "/" + path)
+  }
+  for name in ["moon", "pnpm"] {
+    @fs.symlink(target=self, dir + "/bin/" + name)
+    let invalid = dir + "/invalid/" + name
+    @fs.write_binary(invalid, b"\x00")
+    @fs.chmod(invalid, 0o700)
+  }
+  check_runner(binary, dir, true)
+  check_runner(binary, dir, false)
+}
