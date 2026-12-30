@@ -9,7 +9,7 @@ toolchain (`moon check`, `moon test`, `moon info`, and `moon tree`) on isolated
 fixtures; those compiler cases are skipped if `moon` is unavailable.
 
 Building the executable and running compiler-backed cases require
-**moonc 1.0.0-rc1 or newer**. [check_toolchain_test.py](<check_toolchain_test.py>)
+**moonc 1.0.0-rc3 or newer**. [check_toolchain_test.py](<check_toolchain_test.py>)
 checks version-boundary parsing; [check_toolchain.py](<check_toolchain.py>)
 enforces the minimum against the active `moonc -v`. CI runs both:
 

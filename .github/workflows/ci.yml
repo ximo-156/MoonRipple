@@ -1,5 +1,5 @@
 # CI uses the native filesystem/Git bridge on Linux. The official latest
-# installer is not pinned: enforce moonc >= 1.0.0-rc1 and record exact versions.
+# installer is not pinned: enforce moonc >= 1.0.0-rc3 and record exact versions.
 name: CI
 
 on:

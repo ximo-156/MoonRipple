@@ -13,7 +13,7 @@ MoonImpact 针对一次代码变更回答一个问题：**应该运行哪些测�
 
 [十二月赛复现指南](<docs/moonimpact-reproduction.zh-CN.md>)从干净构建开始，解释工具为什么从四个包中选出三个，再用同一处故障对照选测和全量测试的失败用例。
 
-构建与运行要求 **moonc 1.0.0-rc1 或更新版本**。首次使用新安装的工具链，请先运行 `moon update` 获取 Mooncakes 索引，再解析项目依赖：
+构建与运行要求 **moonc 1.0.0-rc3 或更新版本**。首次使用新安装的工具链，请先运行 `moon update` 获取 Mooncakes 索引，再解析项目依赖：
 
 ```sh
 python3 tests/check_toolchain.py
@@ -883,7 +883,7 @@ repo root/
 
 ## 开发与验证
 
-可执行程序需要 **macOS/Linux 上的 native 后端**，以执行文件系统、Git 和 UTC 日期操作。构建需要 **moonc 1.0.0-rc1 或更新版本**及 C 工具链；运行构建好的程序不需要 Node.js 或 Rust 工具链。
+可执行程序需要 **macOS/Linux 上的 native 后端**，以执行文件系统、Git 和 UTC 日期操作。构建需要 **moonc 1.0.0-rc3 或更新版本**及 C 工具链；运行构建好的程序不需要 Node.js 或 Rust 工具链。
 
 ```bash
 moon version --all
@@ -901,7 +901,7 @@ moon info && moon fmt
 # 审查生成的接口/源码差异，然后重新运行受影响的关卡。
 ```
 
-[CI](<.github/workflows/ci.yml>) 在 native 关卡前检查 **moonc 1.0.0-rc1 最低版本**。其安装器获取最新版，**并未固定工具链**；会记录实际版本并检查接口/格式漂移。工作流配置 Node.js 22 和 pnpm 10.24.0，运行真实 Vitest 3.2.6 smoke、稳定性审计，以及示例模块的构建/测试。显式工作区 `examples/workspace-demo` 在其工作区根目录执行 `moon check`、`moon test` 和 `moon build`，随后通过 MoonImpact 的 `plan --file shared/shared.mbt --run examples/workspace-demo` 执行门禁。
+[CI](<.github/workflows/ci.yml>) 在 native 关卡前检查 **moonc 1.0.0-rc3 最低版本**。其安装器获取最新版，**并未固定工具链**；会记录实际版本并检查接口/格式漂移。工作流配置 Node.js 22 和 pnpm 10.24.0，运行真实 Vitest 3.2.6 smoke、稳定性审计，以及示例模块的构建/测试。显式工作区 `examples/workspace-demo` 在其工作区根目录执行 `moon check`、`moon test` 和 `moon build`，随后通过 MoonImpact 的 `plan --file shared/shared.mbt --run examples/workspace-demo` 执行门禁。
 
 提交 `e318b9e` 中记录的一次历史 CI 失败报告称，作业因账户计费锁定而无法启动。该记录不能证明当前远程 CI 状态。以上命令涵盖核心本地关卡；额外运行器和示例门禁见工作流。
 

@@ -30,7 +30,7 @@ The [December hackathon demo (Chinese)](<docs/moonimpact-reproduction.zh-CN.md>)
 walks through a clean build, explains why three of four packages run, and
 compares failures from selected and full runs on the same change.
 
-Building and running require **moonc 1.0.0-rc1 or newer**. Check the active
+Building and running require **moonc 1.0.0-rc3 or newer**. Check the active
 compiler before building. Run `moon update` first on a fresh toolchain to
 populate the Mooncakes registry before resolving project dependencies.
 
@@ -1177,7 +1177,7 @@ unit-tested in isolation.
 ## Development and verification
 
 The executable requires the **native backend on macOS/Linux** for filesystem,
-Git and UTC-date operations. Building it requires **moonc 1.0.0-rc1 or newer**
+Git and UTC-date operations. Building it requires **moonc 1.0.0-rc3 or newer**
 plus a C toolchain; using the built executable does not require a Node.js or
 Rust toolchain.
 
@@ -1197,7 +1197,7 @@ moon info && moon fmt
 # Review generated interface/source diffs, then rerun affected gates.
 ```
 
-[CI](<.github/workflows/ci.yml>) checks the **moonc 1.0.0-rc1 minimum** before
+[CI](<.github/workflows/ci.yml>) checks the **moonc 1.0.0-rc3 minimum** before
 running the native gates. Its installer fetches latest, **not a pinned
 toolchain**; actual versions are recorded and interface/format drift is checked.
 It sets up Node.js 22 and pnpm 10.24.0 for a real Vitest 3.2.6 smoke test, runs

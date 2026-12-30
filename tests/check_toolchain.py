@@ -6,7 +6,9 @@ import re
 import subprocess
 import sys
 
-MINIMUM = "1.0.0-rc1"
+MINIMUM_RELEASE = (1, 0, 0)
+MINIMUM_RC = 3
+MINIMUM = ".".join(map(str, MINIMUM_RELEASE)) + f"-rc{MINIMUM_RC}"
 VERSION = re.compile(
     r"(?:^|\s)v?(\d+)\.(\d+)\.(\d+)"
     r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?(?=\s|$)"
@@ -18,13 +20,13 @@ def meets_minimum(output: str) -> bool:
     if match is None:
         return False
     release = tuple(int(part) for part in match.group(1, 2, 3))
-    if release != (1, 0, 0):
-        return release > (1, 0, 0)
+    if release != MINIMUM_RELEASE:
+        return release > MINIMUM_RELEASE
     prerelease = match.group(4)
     if prerelease is None:
         return True
     candidate = re.fullmatch(r"rc\.?([0-9]+)", prerelease)
-    return candidate is not None and int(candidate.group(1)) >= 1
+    return candidate is not None and int(candidate.group(1)) >= MINIMUM_RC
 
 
 def main() -> int:

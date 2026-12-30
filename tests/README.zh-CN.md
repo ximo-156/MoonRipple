@@ -4,7 +4,7 @@
 
 [integration.py](<integration.py>) 仅使用 Python 标准库。它调用**已经构建好**的 native moonlint 可执行文件，不会构建 moonlint 或安装依赖。`policies` 阶段还会在隔离的测试样例中调用已安装的 MoonBit 工具链（`moon check`、`moon test`、`moon info` 和 `moon tree`）；如果 `moon` 不可用，则跳过这些编译器测试用例。
 
-构建可执行文件与运行依托编译器的测试用例要求 **moonc 1.0.0-rc1 或更新版本**。[check_toolchain_test.py](<check_toolchain_test.py>) 检查版本边界解析；[check_toolchain.py](<check_toolchain.py>) 根据当前 `moonc -v` 强制检查最低版本。CI 会运行二者：
+构建可执行文件与运行依托编译器的测试用例要求 **moonc 1.0.0-rc3 或更新版本**。[check_toolchain_test.py](<check_toolchain_test.py>) 检查版本边界解析；[check_toolchain.py](<check_toolchain.py>) 根据当前 `moonc -v` 强制检查最低版本。CI 会运行二者：
 
 ```sh
 # 检查工具链、构建，再针对 native 可执行文件运行测试套件。

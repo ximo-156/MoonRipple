@@ -4,7 +4,9 @@
 
 ## 1. 构建指定版本
 
-在 Linux 或 macOS 上准备 Git、Python 3.9+、系统 C 编译器和 [MoonBit 工具链](https://www.moonbitlang.com/download)（`moonc >= 1.0.0-rc1`）。Windows 用户可以在 WSL 的 Linux 发行版中执行。首次构建需要联网获取 Mooncakes 索引和[项目依赖](<../moon.mod>)。第 1 至 3 步无需 Node.js。
+在 Linux 或 macOS 上准备 Git、Python 3.9+、系统 C 编译器和 [MoonBit 工具链](https://www.moonbitlang.com/download)（`moonc >= 1.0.0-rc3`）。Windows 用户可以在 WSL 的 Linux 发行版中执行。首次构建需要联网获取 Mooncakes 索引和[项目依赖](<../moon.mod>)。第 1 至 3 步无需 Node.js。下列预期结果依据历史 rc1 实验，尚未在 rc3 上复验。
+
+[十二月验收指南](<hackathon-2026-december.md>)列出九项要求。验收以 **2026-12-31 23:59** 的公开仓库快照为准，安排在 **2027 年 1 月第一周**；审核通过者无需再填表。下列历史提交仅供对照。
 
 **使用候选源码包时**，解压后进入含有 `moon.mod` 的 `MoonRipple` 目录，跳过下面的 Git 命令，直接从 `moon version --all` 开始。包中已包含依赖边计数修复。
 
@@ -46,12 +48,12 @@ BIN="$PWD/_build/native/debug/build/cmd/impact/impact.exe"
 | 执行选测 | 一次 `moon test` 运行三个包，3 项通过。`isolated` 和共享库没有已声明的依赖关系。 |
 | 声明工作区清单变化 | `strategy` 为 `full`，原因包含 `global-input-changed: moon.work`。工作区成员可能变化，运行器不带包过滤器，4 项通过。 |
 
-在第一步的 `traces` 中，`shared` 是改动所属包。[包图算法](<../impact_moonbit.mbt#L728-L838>)沿反向依赖做广度优先遍历，记录首次到达每个包的路径，只选择含测试的包。对照 [CLI 回归断言](<../tests/impact_integration.py#L521-L546>)，可以核对两条路径的最后一条边。
+在第一步的 `traces` 中，`shared` 是改动所属包。[包图算法](<../impact_moonbit.mbt#L833-L913>)沿反向依赖做广度优先遍历，记录首次到达每个包的父边，只选择含测试的包。对照 [CLI 回归断言](<../tests/impact_integration.py#L521-L546>)，可以核对两条路径的最后一条边。
 
 - `shared → app` 标为 `imports`，对应[普通导入](<../examples/workspace-demo/app/moon.pkg>)。
 - `shared → app/testonly` 标为 `test-imports`，对应[测试专用导入](<../examples/workspace-demo/app/testonly/moon.pkg>)。这个包仅在[测试](<../examples/workspace-demo/app/testonly/observe_test.mbt>)中调用共享库，忽略测试导入就会漏选。
 
-0.3.3 将这两条边按被导入的包合并计数，显示 `counts.edges = 1`。[修正后](<../impact_moonbit.mbt#L922>)按包图中的导入边计数，显示 `2`。两个版本选中的包相同。可在构建后执行 `python3 tests/impact_integration.py --binary "$BIN"` 检查当前版本的 CLI 输出。
+历史版本 0.3.3（`49b3327`）将这两条边按被导入的包合并计数，显示 `counts.edges = 1`。当前源码[按全图导入边求和](<../impact_moonbit.mbt#L1019>)，应显示 `2`，选中的包不变。该修复在[变更日志](<../CHANGELOG.zh-CN.md>)中列为未发布，不能由[本地版本号](<../moon.mod>)推断 Mooncakes 已包含修复。可在构建后执行 `python3 tests/impact_integration.py --binary "$BIN"` 检查当前版本的 CLI 输出。
 
 ## 3. 让测试失败，核对选测有没有漏掉用例
 

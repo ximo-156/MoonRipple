@@ -75,7 +75,7 @@ The [pinned corpus runner](<../tests/impact_moonbit_corpus.py>) checks actual ru
 inventory and optionally compares injected-fault failures with full execution.
 See the [seven-project verification record](<moonimpact-round7-verification.zh-CN.md>).
 
-Build with **moonc 1.0.0-rc1 or newer**; check the active compiler first. This
+Build with **moonc 1.0.0-rc3 or newer**; check the active compiler first. This
 repository's root is a MoonBit module without `moon.work`; the explicit
 workspace example is `examples/workspace-demo`:
 

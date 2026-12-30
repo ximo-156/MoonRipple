@@ -38,7 +38,7 @@ MoonBit 模块是由包组成的目录树，每个包由 `moon.pkg`（或 `moon.
 
 新增[固定版本语料运行器](<../tests/impact_moonbit_corpus.py>)，对照实际运行器库存，并可选择注入故障、逐项比较选择性与全量的失败集合。见[七项目验证记录](<moonimpact-round7-verification.zh-CN.md>)。
 
-构建要求 **moonc 1.0.0-rc1 或更新版本**，可先检查当前编译器。本仓库根目录是 MoonBit 模块，没有 `moon.work`；显式工作区样例位于 `examples/workspace-demo`：
+构建要求 **moonc 1.0.0-rc3 或更新版本**，可先检查当前编译器。本仓库根目录是 MoonBit 模块，没有 `moon.work`；显式工作区样例位于 `examples/workspace-demo`：
 
 ```sh
 python3 tests/check_toolchain.py
