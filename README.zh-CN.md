@@ -115,7 +115,7 @@ git -C /tmp/x-checkout checkout 6b67e08
 
 moonlint 最初是 Vue Lynx 组件库 [`ximo-156/wot-lynx-ui`](https://github.com/ximo-156/wot-lynx-ui) 中代码审查 lint 脚本的 MoonBit 重写版本。所参考的脚本为 `scripts/review-lint.mjs`；其 MIT 声明署名为 **2026 wot-lynx-ui contributors**。该规则目录为兼容预设提供了参考。这是一种参考/移植关系，并不意味着已经独立证明不存在代码复制。本仓库在 [LICENSE](<LICENSE>) 中声明采用 Apache-2.0；另见[第三方归属声明](<THIRD_PARTY_NOTICES.zh-CN.md>)。
 
-Mooncakes 模块名为 [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/moonlint)。**0.3.4** 新增 `.uvue` 单文件组件规划，修复 MoonBit 依赖边计数与清单/语法解析，并加固增量缓存指纹和文件修复写入；详见[变更日志](<CHANGELOG.zh-CN.md>)。验证记录描述的是特定本地运行。MoonBit 模块规划工作已在 `1a5d8ce`（2026-11-12）中提交；各次运行的范围见[验证记录](#验证记录)。
+Mooncakes 模块名为 [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/moonlint)。**0.3.5** 要求 **moonc 1.0.0-rc3 或更新版本** 并修复工具链版本检查，同时包含 0.3.4 的 `.uvue` 单文件组件规划、MoonBit 依赖边计数与清单/语法解析修复、增量缓存指纹和文件修复写入加固；详见[变更日志](<CHANGELOG.zh-CN.md>)。验证记录描述的是特定本地运行。MoonBit 模块规划工作已在 `1a5d8ce`（2026-11-12）中提交；各次运行的范围见[验证记录](#验证记录)。
 
 ### 它能做什么
 

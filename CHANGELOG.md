@@ -4,6 +4,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.5] — 2026-12-31
+
+### Changed
+
+- Building and running now require **moonc 1.0.0-rc3 or newer**; the README,
+  MoonImpact documentation and toolchain-check tests were updated to match.
+
+### Fixed
+
+- The toolchain version check now parses SemVer prerelease and build metadata
+  correctly and rejects malformed versions such as `1.0.0-rc3x` and
+  `1.0.0-rc..3`.
+- The [reproduction guide](<docs/moonimpact-reproduction.zh-CN.md>) documents
+  the December acceptance snapshot and updated source line references.
+
 ## [0.3.4] — 2026-12-30
 
 ### Added

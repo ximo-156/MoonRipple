@@ -11,7 +11,7 @@
 
 name = "ximo-156/moonlint"
 
-version = "0.3.4"
+version = "0.3.5"
 
 readme = "README.md"
 

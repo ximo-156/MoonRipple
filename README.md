@@ -190,10 +190,11 @@ independently proven absence of copied code. This repository declares
 Apache-2.0 in [LICENSE](<LICENSE>); see [third-party attribution](<THIRD_PARTY_NOTICES.md>).
 
 The Mooncakes module is [`ximo-156/moonlint`](https://mooncakes.io/docs/ximo-156/moonlint).
-Version **0.3.4** adds `.uvue` single-file component planning, fixes MoonBit
-dependency-edge counts and manifest/source parsing, and hardens incremental
-cache fingerprints and file-fix writes. See the [changelog](<CHANGELOG.md>) for
-details. The verification records describe specific local runs. The MoonBit
+Version **0.3.5** requires **moonc 1.0.0-rc3 or newer** and fixes the toolchain
+version check; it also includes the 0.3.4 features: `.uvue` single-file
+component planning, MoonBit dependency-edge count and manifest/source parsing
+fixes, and hardened incremental cache fingerprints and file-fix writes. See
+the [changelog](<CHANGELOG.md>) for details. The verification records describe specific local runs. The MoonBit
 module-planning work was committed in `1a5d8ce` (2026-11-12);
 see the [verification records](#verification-records) for the scope of each run.
 
