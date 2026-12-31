@@ -4,13 +4,34 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [0.3.4] — 2026-12-30
+
+### Added
+
+- MoonImpact plans `.uvue` single-file components alongside `.vue` files.
+- MoonBit manifests accept hyphenated package aliases such as `@demo-mod/other-2`,
+  and MoonBit declarations with `&`-qualified method receivers are parsed for
+  documentation and lint rules.
+- Literal `import.meta.glob<Page>(...)` calls with a simple type argument are
+  recognized; unsupported type arguments request fallback.
 
 ### Fixed
 
-- MoonImpact now counts each resolved MoonBit import edge when several packages
+- MoonImpact counts each resolved MoonBit import edge when several packages
   depend on the same package. The [workspace demo](<docs/moonimpact-reproduction.zh-CN.md>)
   reports both imports of `shared`. Test selection is unchanged.
+- The MoonBit lexer no longer misparses template strings that begin with
+  comment-like text or a newline. MoonBit whitespace such as non-breaking spaces,
+  ideographic spaces and BOMs is recognized, and same-line test blocks stay
+  exempt from call and TODO lint rules.
+- Vue SFC script blocks are tokenized separately, so a line comment in one block
+  cannot swallow a following script block.
+- Incremental cache fingerprints use JSON serialization, avoiding false cache hits
+  when file names or rule arguments contain delimiter characters; the model cache
+  version is bumped.
+- File fixes preflight every changed file before writing, preventing partial
+  writes when a later file fails.
+- `--dry-run` without `--fix` is rejected during argument validation.
 
 ## [0.3.3] — 2026-12-12
 
