@@ -11,7 +11,8 @@ MINIMUM_RC = 3
 MINIMUM = ".".join(map(str, MINIMUM_RELEASE)) + f"-rc{MINIMUM_RC}"
 VERSION = re.compile(
     r"(?:^|\s)v?(\d+)\.(\d+)\.(\d+)"
-    r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?(?=\s|$)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?=\s|$)"
 )
 
 
